@@ -86,62 +86,150 @@ flowchart LR
 
 - Node.js 24 or newer (developed on 26), and pnpm 12 (`corepack enable` picks
   the version pinned in `package.json`).
-- Docker with Compose v2, for n8n.
-- A Clerk account (free) with a development instance.
-- A Convex account is **optional**: `npx convex dev` can run a local backend
-  without one.
+- Docker with Compose v2, running. It's only needed for n8n.
+- A free Clerk account. A Convex account is **optional**: without one, Convex
+  runs a local backend on your machine.
+- macOS or Linux. On Windows, use WSL 2.
 
-### 1. Install
-
-```sh
-pnpm install
-cp .env.example .env.local     # Clerk values go here; Convex fills in its own
-```
-
-### 2. Convex
+### Quick start: one command
 
 ```sh
-pnpm dev:convex                # = npx convex dev; keep it running
+pnpm dev:all
 ```
 
-Either log in and create a project (cloud dev deployment), or choose to run
-**locally without an account**. A local backend listens on
-`http://127.0.0.1:3210` (client) and `:3211` (HTTP actions). `convex dev`
-writes `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL` into `.env.local`,
-pushes the schema and functions, and regenerates `convex/_generated`.
+The first run creates `.env.local` and stops to ask for Clerk keys:
+
+1. Create an application in the [Clerk dashboard](https://dashboard.clerk.com)
+   (email sign-in is enough).
+2. Paste its **publishable key** and **secret key** into `.env.local` as
+   `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`.
+3. Run `pnpm dev:all` again.
+
+It then starts everything and prints the URLs: the app on
+http://localhost:3000 and n8n on http://localhost:5678. Sign up with an
+address like `yourname+clerk_test@example.com` and the verification code
+`424242`, which Clerk development instances accept without sending email.
+
+`pnpm dev:all` (`scripts/dev.mjs`) runs the same tools as the manual setup
+below and does the wiring for you. Every step is safe to repeat, so later
+runs skip what's already done and are ready in about 15 seconds.
+
+| Step | What it does |
+|---|---|
+| Install | Runs `pnpm install` if dependencies are missing. |
+| Env files | Creates `.env.local` and `n8n/.env` from their templates. Generates the n8n encryption key and the two signing secrets. Never overwrites real values. |
+| Clerk | Reads the Frontend API URL from the publishable key. Creates the `convex` JWT template through the Clerk Backend API if there isn't one. |
+| Convex | Starts `convex dev`, which provisions a local backend if `.env.local` names no deployment. Sets the deployment env vars (issuer, webhook URL, secrets), changing only those that differ. Waits for the functions to deploy, then loads the demo data. |
+| n8n | Runs `docker compose up`. Imports and publishes the three workflows when `n8n/workflows/` has changed since the last import. Shows LendLoop's n8n log lines in the terminal. |
+| Next.js | Runs `next dev` on port 3000. |
+
+Secrets go through files and stdin only. They never appear on a command line
+or in the terminal.
+
+**Ctrl+C** stops everything the command started, including n8n if it wasn't
+already running.
+
+**Options:**
+- `--no-n8n` skips Docker. Loans still work; notifications are queued and
+  retried, then show as failed in Admin.
+- `--no-seed` skips the demo data.
+- `--reimport-workflows` imports and publishes the workflows again even if
+  they haven't changed.
+
+To start n8n over from scratch, run `docker compose down -v`.
+
+### Try the automation
+
+1. Request a tool as one user. The lender's loan shows "Borrow request
+   notification sent to the lender" under *Notifications* within seconds. The
+   mock message also appears in the terminal as an `[n8n]` line.
+2. The demo data includes an overdue loan. To run the reminder workflow now,
+   open *LendLoop · B* in n8n and click **Execute workflow** (the "Run now
+   (recovery)" trigger). From the CLI:
+
+   ```sh
+   docker compose exec -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=LLoverdueRemind1
+   ```
+
+   The extra port avoids clashing with the running instance's task broker.
+   Run it twice: the second run sends nothing.
+3. To browse workflows and executions, open http://localhost:5678 and set up
+   the owner account on your first visit. The workflows run without it.
+
+**Failure drill:**
+
+1. Add `LENDLOOP_MOCK_DELIVERY_FAILURE=true` to `n8n/.env`, then run
+   `docker compose up -d --force-recreate`.
+2. Approve or decline something. Convex retries the delivery, Workflow C
+   records an incident, and Admin → Automation shows both.
+3. Remove the line, run `docker compose up -d --force-recreate` again, and
+   use *Retry now* on anything that gave up.
+
+### Make yourself an administrator
+
+Roles can't be changed from the app. An operator grants them with deployment credentials:
+
+```sh
+# Your Clerk user id ("user_…") is in the Clerk dashboard → Users.
+pnpm exec convex run provisioning:setUserRole '{"clerkUserId":"user_…","role":"admin"}'
+pnpm exec convex run provisioning:listAdmins
+# Production: add --prod. Revoke with "role":"user". Every change is audited.
+```
+
+The user must have signed in once first. The *Admin* tab appears right away,
+because the viewer query is reactive.
+
+### Manual setup (what `pnpm dev:all` automates)
+
+Use these steps to run the pieces in separate terminals, or to point at a
+cloud Convex deployment.
+
+**1. Install.** Run `pnpm install`, then `cp .env.example .env.local` and fill
+in the Clerk keys.
+
+**2. Convex.** Run `pnpm dev:convex` (= `npx convex dev`) and keep it running.
+
+- Without a login it runs a local backend on `http://127.0.0.1:3210` (client)
+  and `:3211` (HTTP actions). Run `npx convex login` to use a cloud dev
+  deployment instead.
+- It writes `CONVEX_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_URL` and
+  `NEXT_PUBLIC_CONVEX_SITE_URL` into `.env.local`.
+- It pushes the schema and functions, and regenerates `convex/_generated`.
+- The first push fails until `CLERK_JWT_ISSUER_DOMAIN` is set (step 3). Once
+  it is, `convex dev` deploys by itself.
 
 > Workflow A needs Convex to reach the n8n webhook. With the **local** backend,
 > `http://localhost:5678` works as is. A **cloud** deployment can't reach your
 > laptop: expose n8n through an HTTPS tunnel and use that URL instead.
 
-### 3. Clerk
+**3. Clerk.**
 
-1. Create an application in the [Clerk dashboard](https://dashboard.clerk.com)
-   (email sign-in is enough). Copy the **publishable key** and **secret key**
-   into `.env.local`.
-2. Connect Clerk to Convex: activate the **Convex integration** in Clerk
-   (Dashboard → Integrations → Convex), or create a **JWT template named
-   `convex`** with the claims `{"aud": "convex", "given_name": "{{user.first_name}}"}`.
-   The template is the minimal option. LendLoop reads only `given_name`.
-   `ConvexProviderWithClerk` uses the session token when its audience is
-   `convex`, and otherwise requests the `convex` template.
-3. Tell Convex which issuer to trust (the Clerk **Frontend API URL**):
+1. Connect Clerk to Convex. Either activate the **Convex integration** in
+   Clerk (Dashboard → Integrations → Convex), or create a **JWT template named
+   `convex`** with these claims:
+
+   ```json
+   {"aud": "convex", "given_name": "{{user.first_name}}", "nickname": "{{user.username}}"}
+   ```
+
+   The template is the minimal option: LendLoop reads only the first name,
+   falling back to the username. `ConvexProviderWithClerk` uses the session
+   token when its audience is `convex`, and otherwise requests the `convex`
+   template.
+2. Tell Convex which issuer to trust (the Clerk **Frontend API URL**):
 
    ```sh
    npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev
    ```
 
-### 4. Run the app
+**4. Run the app.**
 
 ```sh
 pnpm dev                       # http://localhost:3000
 npx convex run seed:demoData   # optional: demo neighbors, tools and loans (incl. one overdue)
 ```
 
-Sign up with any address. In a Clerk development instance,
-`yourname+clerk_test@example.com` works with verification code `424242`.
-
-### 5. n8n (Docker Compose)
+**5. n8n (Docker Compose).**
 
 ```sh
 cp n8n/.env.example n8n/.env   # git-ignored
@@ -161,66 +249,23 @@ docker compose exec n8n n8n import:workflow --separate --input=/workflows
 docker compose exec n8n n8n publish:workflow --id=LLerrorHandler01   # C first: A and B route failures to it
 docker compose exec n8n n8n publish:workflow --id=LLloanEvents0001   # A
 docker compose exec n8n n8n publish:workflow --id=LLoverdueRemind1   # B
-docker compose restart n8n
+docker compose restart n8n     # the running instance registers published workflows at startup
 ```
 
-The workflows run without anyone logging in to n8n. To inspect workflows and
-executions, open http://localhost:5678 and set up the owner account on first
-visit.
-
-Finally, give Convex the webhook URL and the matching secrets. The commands
-below read them from `n8n/.env`, so they don't land in your shell history:
+Finally, give Convex the webhook URL and the matching secrets. Piping the
+values in keeps them out of your shell history and process list:
 
 ```sh
 npx convex env set N8N_LOAN_EVENTS_WEBHOOK_URL http://localhost:5678/webhook/lendloop-loan-events
-npx convex env set CONVEX_TO_N8N_SIGNING_SECRET "$(grep '^LENDLOOP_CONVEX_TO_N8N_SECRET=' n8n/.env | cut -d= -f2-)"
-npx convex env set N8N_TO_CONVEX_SIGNING_SECRET "$(grep '^LENDLOOP_N8N_TO_CONVEX_SECRET=' n8n/.env | cut -d= -f2-)"
+grep '^LENDLOOP_CONVEX_TO_N8N_SECRET=' n8n/.env | cut -d= -f2- | npx convex env set CONVEX_TO_N8N_SIGNING_SECRET
+grep '^LENDLOOP_N8N_TO_CONVEX_SECRET=' n8n/.env | cut -d= -f2- | npx convex env set N8N_TO_CONVEX_SIGNING_SECRET
 ```
-
-**Check it works:**
-
-1. Request a tool as one user. The lender's loan shows "Borrow request
-   notification sent to the lender" under *Notifications* within seconds.
-2. `docker compose logs n8n | grep lendloop.notification_sent` shows the mock
-   message.
-3. To run the reminder workflow now, open *LendLoop · B* in n8n and click
-   **Execute workflow** (the "Run now (recovery)" trigger). From the CLI:
-
-   ```sh
-   docker compose exec -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=LLoverdueRemind1
-   ```
-
-   The extra port avoids clashing with the running instance's task broker.
-   Run it twice: the second run sends nothing.
-
-**Failure drill:**
-
-1. Add `LENDLOOP_MOCK_DELIVERY_FAILURE=true` to `n8n/.env`, then run
-   `docker compose up -d --force-recreate`.
-2. Approve or decline something. Convex retries the delivery, Workflow C
-   records an incident, and Admin → Automation shows both.
-3. Remove the line, run `docker compose up -d --force-recreate` again, and
-   use *Retry now* on anything that gave up.
-
-### 6. Make yourself an administrator
-
-Roles can't be changed from the app. An operator grants them with deployment credentials:
-
-```sh
-# Your Clerk user id ("user_…") is in the Clerk dashboard → Users.
-npx convex run provisioning:setUserRole '{"clerkUserId":"user_…","role":"admin"}'
-npx convex run provisioning:listAdmins
-# Production: add --prod. Revoke with "role":"user". Every change is audited.
-```
-
-The user must have signed in once first. The *Admin* tab appears right away,
-because the viewer query is reactive.
 
 ## Environment variables
 
 | Variable | Where | Purpose |
 |---|---|---|
-| `NEXT_PUBLIC_CONVEX_URL` | `.env.local` | Convex client URL (written by `convex dev`) |
+| `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CONVEX_SITE_URL` | `.env.local` | Convex client and HTTP actions URLs (written by `convex dev`) |
 | `CONVEX_DEPLOYMENT` | `.env.local` | Deployment used by the Convex CLI (written by `convex dev`) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | Clerk publishable key (public by design) |
 | `CLERK_SECRET_KEY` | `.env.local` | Clerk secret key (server only) |
@@ -351,7 +396,8 @@ pnpm test:e2e       # Playwright, against the real stack (see below)
 
 **E2E setup:**
 
-1. You need Clerk dev keys in `.env.local`, a running Convex backend, and two
+1. You need Clerk dev keys in `.env.local`, a running Convex backend (for
+   example from `pnpm dev:all`, whose web server the tests reuse), and two
    Clerk users.
 2. Create the users in the Clerk dashboard (Users → Create) with
    `+clerk_test` addresses.
@@ -406,6 +452,9 @@ No regulatory compliance is claimed.
 - Secret rotation has a short mismatch window (single secret per direction),
   which outbox retries absorb.
 - English only, UTC only. Dates are shown as UTC calendar days.
+- `pnpm dev:all` is verified on macOS with Docker Desktop. Linux should work
+  (n8n reaches the host through `host-gateway`) but is untested. Windows needs
+  WSL 2.
 - No account deletion or data export flow yet.
 
 ## Production deployment
@@ -428,6 +477,15 @@ These were verified locally:
 
 - `pnpm check` and the production build;
 - the CI steps, run in a clean clone without `.env.local`;
+- `pnpm dev:all` from a fresh clone with no env files, no Convex data and no
+  n8n volume:
+  - it installed dependencies, stopped for Clerk keys, then generated the
+    secrets and created the Clerk template;
+  - it provisioned a local Convex backend, deployed, seeded, and imported the
+    workflows;
+  - the E2E journey and the reminder workflow passed against it;
+  - a second run skipped every setup step;
+  - Ctrl+C stopped Convex, Next.js and n8n;
 - the Playwright E2E journey against a real Clerk development instance and a
   local Convex backend;
 - the n8n workflows on n8n 2.50.18 in Docker:
