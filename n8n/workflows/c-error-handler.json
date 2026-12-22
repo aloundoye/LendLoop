@@ -1,0 +1,60 @@
+{
+  "id": "LLerrorHandler01",
+  "name": "LendLoop · C · Error handler",
+  "active": true,
+  "nodes": [
+    {
+      "id": "598a3956-8cff-568a-bd83-0b4f0301de73",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fe58e023-5a49-58f1-88ae-07bf24081221",
+      "name": "Record incident in LendLoop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// --- Signed request to Convex (LENDLOOP-HMAC-SHA256-V1, see docs) --------\n// Retries transient failures with the same request id and body, so a retry\n// of a request Convex already processed returns the stored response instead\n// of running twice.\nconst crypto = require('crypto');\nasync function signedPost(helpers, path, payload, { attempts = 3 } = {}) {\n  const secret = $env.LENDLOOP_N8N_TO_CONVEX_SECRET;\n  const baseUrl = $env.LENDLOOP_CONVEX_SITE_URL;\n  if (typeof secret !== 'string' || secret.length < 32) {\n    throw new Error('LENDLOOP_N8N_TO_CONVEX_SECRET is missing or shorter than 32 characters');\n  }\n  if (!baseUrl) throw new Error('LENDLOOP_CONVEX_SITE_URL is not set');\n  const body = JSON.stringify(payload);\n  const requestId = crypto.randomUUID();\n  const bodySha256 = crypto.createHash('sha256').update(body, 'utf8').digest('hex');\n  let last;\n  for (let attempt = 1; attempt <= attempts; attempt++) {\n    const timestamp = String(Math.floor(Date.now() / 1000));\n    const canonical = ['LENDLOOP-HMAC-SHA256-V1', 'POST', path, timestamp, requestId, bodySha256].join('\\n');\n    const signature = crypto.createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');\n    try {\n      const response = await helpers.httpRequest({\n        method: 'POST',\n        url: baseUrl.replace(/\\/$/, '') + path,\n        body,\n        json: false,\n        headers: {\n          'content-type': 'application/json',\n          'x-lendloop-timestamp': timestamp,\n          'x-lendloop-request-id': requestId,\n          'x-lendloop-signature': `v1=${signature}`,\n        },\n        returnFullResponse: true,\n        ignoreHttpStatusErrors: true,\n        timeout: 10000,\n      });\n      const status = response.statusCode;\n      let data = null;\n      try {\n        data = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;\n      } catch (error) {\n        data = null;\n      }\n      // 5xx and 429 are worth retrying; other statuses are final answers.\n      if (status < 500 && status !== 429) return { status, data };\n      last = `http_${status}`;\n    } catch (error) {\n      last = 'network_error';\n    }\n    if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1000 * 3 ** (attempt - 1)));\n  }\n  return { status: 0, data: null, error: last };\n}\n// --------------------------------------------------------------------------\n\n// Records a failed LendLoop workflow execution in Convex. Sends identifiers\n// and a sanitized one-line message only: no stack trace, node parameters,\n// input data or credentials. Convex sanitizes again on arrival.\nconst PATH = '/integrations/n8n/workflow-failures';\nconst OPAQUE = /^[A-Za-z0-9_-]{1,64}$/;\nconst data = $input.first().json;\nconst execution = data.execution || {};\nconst trigger = data.trigger || {};\nconst workflow = data.workflow || {};\nconst error = execution.error || trigger.error || {};\n\nfunction sanitize(text, max) {\n  let out = String(text || 'Unknown error').split(/\\r?\\n/)[0];\n  out = out\n    .replace(/[\\u0000-\\u001F\\u007F]/g, ' ')\n    .replace(/v1=[0-9a-f]{16,}/gi, 'v1=[redacted]')\n    .replace(/\\bBearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, 'Bearer [redacted]')\n    .replace(/\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+/g, '[redacted-jwt]')\n    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, '[redacted-email]')\n    .replace(/\\b[0-9a-f]{32,}\\b/gi, '[redacted-hex]')\n    .replace(/\\b(secret|password|token|api[_-]?key)\\b\\s*[:=]\\s*\\S+/gi, '$1=[redacted]')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  return out.slice(0, max) || 'Unknown error';\n}\n\nconst rawMessage = String(error.message || error.description || 'Workflow failed');\nconst correlation = /\\[correlationId=([A-Za-z0-9_-]{1,64})\\]/.exec(rawMessage);\nconst executionId = OPAQUE.test(String(execution.id)) ? String(execution.id) : `trigger-${crypto.randomUUID()}`;\n\nconst report = {\n  executionId,\n  workflowName: sanitize(workflow.name || 'Unknown workflow', 128),\n  message: sanitize(rawMessage, 500),\n  occurredAt: new Date().toISOString(),\n};\nif (OPAQUE.test(String(workflow.id))) report.workflowId = String(workflow.id);\nconst nodeName = execution.lastNodeExecuted || (trigger.error && trigger.error.node && trigger.error.node.name);\nif (nodeName) report.nodeName = sanitize(nodeName, 128);\nif (correlation) report.correlationId = correlation[1];\n\nconst res = await signedPost(this.helpers, PATH, report);\nif (res.status !== 200 && res.status !== 201) {\n  // Never drop it silently: the failure stays in n8n's execution list and log.\n  console.error(JSON.stringify({ event: 'lendloop.incident_report_failed', executionId, status: res.status, error: res.error || null }));\n  throw new Error(`Could not record incident for execution ${executionId} (${res.error || `http_${res.status}`})`);\n}\nconsole.log(JSON.stringify({ event: 'lendloop.incident_reported', executionId, correlationId: report.correlationId || null, status: res.data && res.data.status }));\nreturn [{ json: { executionId, recorded: res.data && res.data.status } }];\n"
+      },
+      "notes": "Sanitized identifiers + one-line message only. Retries 3x; failures stay in the n8n log.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Record incident in LendLoop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

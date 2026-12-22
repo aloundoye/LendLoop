@@ -10,9 +10,7 @@ import { TOOL_CATEGORIES, TOOL_CONDITIONS } from "./tools";
  */
 
 // C0 control characters other than tab/newline/carriage return, plus DEL.
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
-// eslint-disable-next-line no-control-regex
 const LINE_BREAKS = /[\r\n\u2028\u2029]/;
 
 const singleLine = (label: string, min: number, max: number) =>

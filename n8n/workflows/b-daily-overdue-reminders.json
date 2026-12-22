@@ -1,0 +1,148 @@
+{
+  "id": "LLoverdueRemind1",
+  "name": "LendLoop · B · Daily overdue reminders",
+  "active": true,
+  "nodes": [
+    {
+      "id": "a749c69a-d182-5a7a-a03b-0fbd9a9be237",
+      "name": "Every day 09:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ac83a809-ca1f-5270-b699-206f06bbfe24",
+      "name": "Run now (recovery)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {},
+      "notes": "Re-running is safe: loans already reminded today are skipped.",
+      "notesInFlow": true
+    },
+    {
+      "id": "2b2e7f60-54ef-5c89-b0e9-ddb59a22e488",
+      "name": "Claim overdue loans",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// --- Signed request to Convex (LENDLOOP-HMAC-SHA256-V1, see docs) --------\n// Retries transient failures with the same request id and body, so a retry\n// of a request Convex already processed returns the stored response instead\n// of running twice.\nconst crypto = require('crypto');\nasync function signedPost(helpers, path, payload, { attempts = 3 } = {}) {\n  const secret = $env.LENDLOOP_N8N_TO_CONVEX_SECRET;\n  const baseUrl = $env.LENDLOOP_CONVEX_SITE_URL;\n  if (typeof secret !== 'string' || secret.length < 32) {\n    throw new Error('LENDLOOP_N8N_TO_CONVEX_SECRET is missing or shorter than 32 characters');\n  }\n  if (!baseUrl) throw new Error('LENDLOOP_CONVEX_SITE_URL is not set');\n  const body = JSON.stringify(payload);\n  const requestId = crypto.randomUUID();\n  const bodySha256 = crypto.createHash('sha256').update(body, 'utf8').digest('hex');\n  let last;\n  for (let attempt = 1; attempt <= attempts; attempt++) {\n    const timestamp = String(Math.floor(Date.now() / 1000));\n    const canonical = ['LENDLOOP-HMAC-SHA256-V1', 'POST', path, timestamp, requestId, bodySha256].join('\\n');\n    const signature = crypto.createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');\n    try {\n      const response = await helpers.httpRequest({\n        method: 'POST',\n        url: baseUrl.replace(/\\/$/, '') + path,\n        body,\n        json: false,\n        headers: {\n          'content-type': 'application/json',\n          'x-lendloop-timestamp': timestamp,\n          'x-lendloop-request-id': requestId,\n          'x-lendloop-signature': `v1=${signature}`,\n        },\n        returnFullResponse: true,\n        ignoreHttpStatusErrors: true,\n        timeout: 10000,\n      });\n      const status = response.statusCode;\n      let data = null;\n      try {\n        data = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;\n      } catch (error) {\n        data = null;\n      }\n      // 5xx and 429 are worth retrying; other statuses are final answers.\n      if (status < 500 && status !== 429) return { status, data };\n      last = `http_${status}`;\n    } catch (error) {\n      last = 'network_error';\n    }\n    if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1000 * 3 ** (attempt - 1)));\n  }\n  return { status: 0, data: null, error: last };\n}\n// --------------------------------------------------------------------------\n\n// Claims today's overdue loans page by page (bounded). Each claimed loan\n// comes with a stable reminderKey = overdue:<loanId>:<UTC date>. Convex skips\n// loans already reminded or leased today, so re-running this workflow never\n// sends a second reminder for the same day.\nconst PATH = '/integrations/n8n/overdue-reminders/claim';\nconst BATCH_SIZE = 50;\nconst MAX_PAGES = 20; // at most 1,000 reminders per run\n\nconst runId = crypto.randomUUID();\nlet runDate = null;\nlet cursor = null;\nconst reminders = [];\n\nfor (let page = 0; page < MAX_PAGES; page++) {\n  const res = await signedPost(this.helpers, PATH, { runId, runDate, cursor, batchSize: BATCH_SIZE });\n  if (res.status === 409) {\n    // The run crossed midnight UTC; tomorrow's run takes over from here.\n    console.log(JSON.stringify({ event: 'lendloop.reminders_run_date_changed', runId, page }));\n    break;\n  }\n  if (res.status !== 200 || !res.data) {\n    throw new Error(`Claiming overdue loans failed (${res.error || `http_${res.status}`}) [correlationId=${runId}]`);\n  }\n  runDate = res.data.runDate;\n  reminders.push(...res.data.reminders);\n  if (res.data.isDone) break;\n  cursor = res.data.cursor;\n}\n\nconsole.log(JSON.stringify({ event: 'lendloop.reminders_claimed', runId, runDate, count: reminders.length }));\nreturn reminders.map((reminder) => ({ json: { runId, ...reminder } }));\n"
+      },
+      "notes": "Signed, paginated (50/page, max 20 pages). Claims carry a 15-minute lease.",
+      "notesInFlow": true
+    },
+    {
+      "id": "01e983a0-5194-5661-ae04-cfc76509bbd9",
+      "name": "Send reminder (mock)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Mock reminder delivery, once per claimed loan. Never throws: each outcome\n// (sent or failed) is passed on and reported, so one failure doesn't hide the\n// others. Replace with a real provider node in production.\nconst reminder = $json;\ntry {\n  if ($env.LENDLOOP_MOCK_DELIVERY_FAILURE === 'true') throw new Error('mock_provider_unavailable');\n  const days = reminder.daysOverdue === 1 ? '1 day' : `${reminder.daysOverdue} days`;\n  console.log(\n    JSON.stringify({\n      event: 'lendloop.overdue_reminder_sent',\n      channel: 'mock',\n      runId: reminder.runId,\n      reminderKey: reminder.reminderKey,\n      recipientUserId: reminder.recipientUserId,\n      message: `\"${reminder.toolName}\" was due back on ${reminder.dueDate} (${days} ago). Please return it to its lender.`,\n    }),\n  );\n  return { json: { runId: reminder.runId, reminderKey: reminder.reminderKey, outcome: 'sent' } };\n} catch (error) {\n  return {\n    json: { runId: reminder.runId, reminderKey: reminder.reminderKey, outcome: 'failed', errorCode: 'provider_error' },\n  };\n}\n"
+      },
+      "notes": "Per-loan; failures are captured, not thrown.",
+      "notesInFlow": true
+    },
+    {
+      "id": "6a698668-268d-5a73-92f7-86bf01bd08c9",
+      "name": "Report outcomes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// --- Signed request to Convex (LENDLOOP-HMAC-SHA256-V1, see docs) --------\n// Retries transient failures with the same request id and body, so a retry\n// of a request Convex already processed returns the stored response instead\n// of running twice.\nconst crypto = require('crypto');\nasync function signedPost(helpers, path, payload, { attempts = 3 } = {}) {\n  const secret = $env.LENDLOOP_N8N_TO_CONVEX_SECRET;\n  const baseUrl = $env.LENDLOOP_CONVEX_SITE_URL;\n  if (typeof secret !== 'string' || secret.length < 32) {\n    throw new Error('LENDLOOP_N8N_TO_CONVEX_SECRET is missing or shorter than 32 characters');\n  }\n  if (!baseUrl) throw new Error('LENDLOOP_CONVEX_SITE_URL is not set');\n  const body = JSON.stringify(payload);\n  const requestId = crypto.randomUUID();\n  const bodySha256 = crypto.createHash('sha256').update(body, 'utf8').digest('hex');\n  let last;\n  for (let attempt = 1; attempt <= attempts; attempt++) {\n    const timestamp = String(Math.floor(Date.now() / 1000));\n    const canonical = ['LENDLOOP-HMAC-SHA256-V1', 'POST', path, timestamp, requestId, bodySha256].join('\\n');\n    const signature = crypto.createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');\n    try {\n      const response = await helpers.httpRequest({\n        method: 'POST',\n        url: baseUrl.replace(/\\/$/, '') + path,\n        body,\n        json: false,\n        headers: {\n          'content-type': 'application/json',\n          'x-lendloop-timestamp': timestamp,\n          'x-lendloop-request-id': requestId,\n          'x-lendloop-signature': `v1=${signature}`,\n        },\n        returnFullResponse: true,\n        ignoreHttpStatusErrors: true,\n        timeout: 10000,\n      });\n      const status = response.statusCode;\n      let data = null;\n      try {\n        data = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;\n      } catch (error) {\n        data = null;\n      }\n      // 5xx and 429 are worth retrying; other statuses are final answers.\n      if (status < 500 && status !== 429) return { status, data };\n      last = `http_${status}`;\n    } catch (error) {\n      last = 'network_error';\n    }\n    if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1000 * 3 ** (attempt - 1)));\n  }\n  return { status: 0, data: null, error: last };\n}\n// --------------------------------------------------------------------------\n\n// Writes every outcome back to Convex in batches of at most 50. Recording is\n// idempotent per reminderKey, so a retried report changes nothing twice.\n// The run is marked failed (and an incident recorded by the error workflow)\n// if any outcome couldn't be reported or any reminder failed to send.\nconst PATH = '/integrations/n8n/overdue-reminders/results';\nconst BATCH_SIZE = 50;\n\nconst outcomes = $input.all().map((item) => item.json);\nconst runId = outcomes[0].runId;\nconst totals = { sent: 0, failed: 0, accepted: 0, ignored: 0, unknown: 0 };\nconst unreported = [];\n\nfor (let i = 0; i < outcomes.length; i += BATCH_SIZE) {\n  const batch = outcomes.slice(i, i + BATCH_SIZE);\n  const results = batch.map(({ reminderKey, outcome, errorCode }) =>\n    errorCode ? { reminderKey, outcome, errorCode } : { reminderKey, outcome },\n  );\n  const res = await signedPost(this.helpers, PATH, { runId, results });\n  if (res.status === 200 && res.data) {\n    totals.accepted += res.data.accepted;\n    totals.ignored += res.data.ignored;\n    totals.unknown += res.data.unknown;\n  } else {\n    unreported.push(...batch.map((o) => o.reminderKey));\n  }\n}\nfor (const o of outcomes) totals[o.outcome === 'sent' ? 'sent' : 'failed']++;\n\nconsole.log(JSON.stringify({ event: 'lendloop.reminders_reported', runId, ...totals, unreported: unreported.length }));\nif (unreported.length > 0) {\n  // Their leases expire in 15 minutes; re-running the workflow retries them.\n  throw new Error(`${unreported.length} reminder outcome(s) could not be reported to LendLoop [correlationId=${runId}]`);\n}\nif (totals.failed > 0) {\n  throw new Error(`${totals.failed} of ${outcomes.length} overdue reminder(s) failed to send; outcomes recorded [correlationId=${runId}]`);\n}\nreturn [{ json: { runId, ...totals } }];\n"
+      },
+      "notes": "Idempotent write-back per reminderKey. Fails the run if anything failed.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Every day 09:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Claim overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (recovery)": {
+      "main": [
+        [
+          {
+            "node": "Claim overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Send reminder (mock)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reminder (mock)": {
+      "main": [
+        [
+          {
+            "node": "Report outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": "LLerrorHandler01",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

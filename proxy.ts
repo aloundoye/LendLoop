@@ -1,18 +1,11 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { clerkMiddleware } from "@clerk/nextjs/server";
 
 /**
- * Route gate + security headers. This is a UX convenience: signed-out
- * visitors are redirected to sign in before a protected page renders. It is
- * NOT the authorization boundary; every Convex function checks the verified
- * identity and role itself, so calling Convex directly gains nothing.
+ * Clerk session handling + security headers for every route. Access checks
+ * are not done here by path matching: the signed-in layout calls
+ * `auth.protect()`, and the real authorization boundary is Convex, where every
+ * function checks the verified identity and role itself.
  */
-const isProtectedRoute = createRouteMatcher([
-  "/explore(.*)",
-  "/listings(.*)",
-  "/requests(.*)",
-  "/incoming(.*)",
-  "/admin(.*)",
-]);
 
 function convexOrigins(): string[] {
   const url = process.env.NEXT_PUBLIC_CONVEX_URL;
@@ -24,14 +17,14 @@ function convexOrigins(): string[] {
 }
 
 export default clerkMiddleware(
-  async (auth, req) => {
-    if (isProtectedRoute(req)) await auth.protect();
-  },
+  () => {},
   {
     // Clerk merges these with the origins its own scripts and frames need.
     contentSecurityPolicy: {
       directives: {
         "connect-src": convexOrigins(),
+        // Clerk's sign-in UI draws decorative SVG backgrounds as data: URLs.
+        "img-src": ["data:"],
         "frame-ancestors": ["none"],
         "base-uri": ["self"],
         "form-action": ["self"],

@@ -1,26 +1,102 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * LendLoop tokens. Warm stone neutrals, one forest-green action color, and a
+ * small set of status colors. Every text/surface pair below was measured
+ * (WCAG 2.x): body text >= 16:1, muted text >= 6.7:1, status text >= 6.3:1 on
+ * its tint, primary button text 6.4:1, input borders 3.4:1, focus ring 3.9:1.
+ */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-bricolage);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
+  /* Status roles: text on a soft tint of the same hue. */
+  --color-status-pending: #8a4b0b;
+  --color-status-pending-soft: #fef6e7;
+  --color-status-active: #1f5c40;
+  --color-status-active-soft: #ecf5ef;
+  --color-status-overdue: #a4161a;
+  --color-status-overdue-soft: #fdecec;
+  --color-status-returned: #3d4f63;
+  --color-status-returned-soft: #eef2f7;
+  --color-status-closed: #57534e;
+  --color-status-closed-soft: #f2f1ef;
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  color-scheme: light;
+  --background: #fafaf9;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  --primary: #2d6a4f;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f1ef;
+  --secondary-foreground: #1c1917;
+  --muted: #f5f5f4;
+  --muted-foreground: #57534e;
+  --accent: #ecf5ef;
+  --accent-foreground: #1f4d38;
+  --destructive: #b42318;
+  /* Decorative dividers; form controls use --input, which meets 3:1. */
+  --border: #e7e5e4;
+  --input: #918a83;
+  --ring: #3f8f6a;
+  --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2 {
+    @apply font-heading tracking-tight;
+  }
+  /* Dates and counts line up in lists. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }

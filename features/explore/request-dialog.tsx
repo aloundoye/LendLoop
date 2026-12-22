@@ -93,7 +93,8 @@ export function RequestDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button>Request to borrow</Button>
+        {/* Secondary on the browse grid; the dialog's "Send request" is the commitment. */}
+        <Button variant="outline">Request to borrow</Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} noValidate>

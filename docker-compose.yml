@@ -1,0 +1,50 @@
+# Local n8n for LendLoop. See README "n8n Docker Compose setup".
+#
+# - Bound to 127.0.0.1 only: the editor and webhooks are not reachable from
+#   the network. Production needs TLS in front (see docs/production.md).
+# - Secrets come from n8n/.env (git-ignored); n8n/.env.example lists them.
+# - Workflow JSON in n8n/workflows is mounted read-only for import.
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.18
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    env_file:
+      - path: n8n/.env
+        required: true
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+      GENERIC_TIMEZONE: UTC
+      TZ: UTC
+      # Telemetry and outbound calls not needed for a local instance.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      # The Code nodes verify and create HMAC signatures with Node's crypto
+      # module and read the signing secrets from the environment. Allowing
+      # env access means any workflow author on this instance can read these
+      # variables; acceptable for a single-operator instance, see
+      # docs/security.md for the production alternative.
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      # Mock notifications are written to stdout (docker compose logs n8n).
+      CODE_ENABLE_STDOUT: "true"
+      # Keep a week of execution history for investigation.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: all
+    extra_hosts:
+      # Lets n8n reach the Convex dev backend on the host (Linux needs this;
+      # Docker Desktop provides it already).
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+
+volumes:
+  n8n_data:

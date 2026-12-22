@@ -27,7 +27,7 @@ export function AppHeader({ isAdmin }: { isAdmin: boolean }) {
       </a>
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-3 sm:flex-nowrap sm:px-6 sm:py-3">
         <Brand href="/explore" />
-        <nav aria-label="Main" className="order-last -mx-1 w-full overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">
+        <nav aria-label="Main" className="order-last -mx-1 w-full overflow-x-auto [scrollbar-width:none] sm:order-none sm:mx-0 sm:w-auto">
           <ul className="flex gap-1 pb-2 sm:pb-0">
             {links.map((link) => {
               const current = pathname === link.href || pathname.startsWith(`${link.href}/`);

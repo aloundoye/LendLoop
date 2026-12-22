@@ -1,0 +1,338 @@
+{
+  "id": "LLloanEvents0001",
+  "name": "LendLoop · A · Loan event notifications",
+  "active": true,
+  "nodes": [
+    {
+      "id": "51216630-2343-553f-a34f-676c4d3d9293",
+      "name": "Loan event webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "8c683164-84ae-58a0-a1f2-9c74827bb530",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-loan-events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "notes": "Receives signed loan events from the Convex outbox. Raw body is kept so the signature is checked over the exact bytes.",
+      "notesInFlow": true
+    },
+    {
+      "id": "955d2346-2595-584d-825a-cd15ed3e088f",
+      "name": "Verify signature & payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Verifies the LendLoop signature over the exact raw request bytes, then\n// validates the payload strictly. Bad requests are answered (401/400/422)\n// rather than thrown, so probes can't flood the incident log. Spec:\n// docs/integration-protocol.md.\nconst crypto = require('crypto');\n\nconst SCHEME = 'LENDLOOP-HMAC-SHA256-V1';\nconst TOLERANCE_SECONDS = 300;\nconst EVENT_TYPES = ['loan.requested', 'loan.approved', 'loan.declined', 'loan.cancelled', 'loan.returned'];\nconst STATUSES = ['pending', 'approved', 'declined', 'cancelled', 'returned'];\nconst CLOSED_REASONS = ['listing_removed', 'dates_unavailable'];\nconst ROLES = ['lender', 'borrower'];\nconst ID = /^[A-Za-z0-9_-]{1,64}$/;\nconst DATE = /^\\d{4}-\\d{2}-\\d{2}$/;\n\nconst secret = $env.LENDLOOP_CONVEX_TO_N8N_SECRET;\nif (typeof secret !== 'string' || secret.length < 32) {\n  // Operator problem, not caller problem: fail loudly (error workflow, 500).\n  throw new Error('LENDLOOP_CONVEX_TO_N8N_SECRET is missing or shorter than 32 characters');\n}\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst reject = (status, reason) => [{ json: { ok: false, status, reason } }];\n\nconst timestamp = headers['x-lendloop-timestamp'];\nconst requestId = headers['x-lendloop-request-id'];\nconst signature = headers['x-lendloop-signature'];\nif (!timestamp || !requestId || !signature) return reject(401, 'unauthorized');\nconst match = /^v1=([0-9a-f]{64})$/.exec(signature);\nif (!/^\\d{1,12}$/.test(timestamp) || !/^[A-Za-z0-9-]{16,64}$/.test(requestId) || !match) {\n  return reject(401, 'unauthorized');\n}\nif (Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > TOLERANCE_SECONDS) {\n  return reject(401, 'unauthorized');\n}\n\nlet raw;\ntry {\n  raw = await this.helpers.getBinaryDataBuffer(0, 'data');\n} catch (error) {\n  return reject(400, 'missing_body');\n}\n// The path Convex signed is the path of the URL it was configured with,\n// which is the public webhook URL n8n reports for itself. (The Code node\n// sandbox has no URL global, hence the regex.)\nconst path = String(item.json.webhookUrl).replace(/^[a-z][a-z0-9+.-]*:\\/\\/[^/]+/i, '').split(/[?#]/)[0];\nconst bodySha256 = crypto.createHash('sha256').update(raw).digest('hex');\nconst canonical = [SCHEME, 'POST', path, timestamp, requestId, bodySha256].join('\\n');\nconst expected = crypto.createHmac('sha256', secret).update(canonical, 'utf8').digest();\nconst provided = Buffer.from(match[1], 'hex');\nif (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {\n  return reject(401, 'unauthorized');\n}\n\n// Authentic from here on; still validate before trusting the shape.\nlet event;\ntry {\n  event = JSON.parse(raw.toString('utf8'));\n} catch (error) {\n  return reject(400, 'invalid_json');\n}\nconst isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst hasOnly = (o, allowed) => Object.keys(o).every((key) => allowed.includes(key));\nconst valid =\n  isObject(event) &&\n  hasOnly(event, ['schemaVersion', 'eventId', 'type', 'occurredAt', 'correlationId', 'loan', 'tool', 'recipient']) &&\n  event.schemaVersion === 1 &&\n  ID.test(event.eventId) &&\n  EVENT_TYPES.includes(event.type) &&\n  typeof event.occurredAt === 'string' &&\n  !Number.isNaN(Date.parse(event.occurredAt)) &&\n  ID.test(event.correlationId) &&\n  isObject(event.loan) &&\n  hasOnly(event.loan, ['id', 'status', 'startDate', 'endDate', 'closedReason']) &&\n  ID.test(event.loan.id) &&\n  STATUSES.includes(event.loan.status) &&\n  DATE.test(event.loan.startDate) &&\n  DATE.test(event.loan.endDate) &&\n  (event.loan.closedReason === undefined || CLOSED_REASONS.includes(event.loan.closedReason)) &&\n  isObject(event.tool) &&\n  hasOnly(event.tool, ['name']) &&\n  typeof event.tool.name === 'string' &&\n  event.tool.name.length >= 1 &&\n  event.tool.name.length <= 80 &&\n  isObject(event.recipient) &&\n  hasOnly(event.recipient, ['userId', 'role']) &&\n  ID.test(event.recipient.userId) &&\n  ROLES.includes(event.recipient.role);\nif (!valid) return reject(422, 'invalid_payload');\n\nreturn [\n  {\n    json: {\n      ok: true,\n      requestId,\n      eventId: event.eventId,\n      correlationId: event.correlationId,\n      type: event.type,\n      occurredAt: event.occurredAt,\n      loan: event.loan,\n      toolName: event.tool.name,\n      recipient: event.recipient,\n    },\n  },\n];\n"
+      },
+      "notes": "HMAC-SHA256 (v1), ±300 s timestamp window, constant-time compare, strict schema.",
+      "notesInFlow": true
+    },
+    {
+      "id": "849dd982-3608-5f1e-8116-31452a1053a3",
+      "name": "Verified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "67d9098c-fd38-5325-9e3f-f4ead9a3cdc9",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "76387fc1-bf5c-52fb-935a-f41b5c9c4be4",
+      "name": "Reject request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        480
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.reason }) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "cache-control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "e7dd4f97-6dfa-58a2-9461-ab9b75cf5255",
+      "name": "Already notified?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Best-effort duplicate suppression. Convex delivers at least once, so the\n// same event can arrive again (e.g. n8n answered but the response was lost).\n// Event ids are remembered only after a notification was actually sent (see\n// \"Remember event\"), so a failed send is never mistaken for a duplicate.\nconst seen = $getWorkflowStaticData('global').notifiedEvents || {};\nconst event = $input.first().json;\nreturn [{ json: { ...event, duplicate: Object.prototype.hasOwnProperty.call(seen, event.eventId) } }];\n"
+      }
+    },
+    {
+      "id": "8824b63d-76d8-5e95-b415-ce3cddee8145",
+      "name": "New event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "696bf67c-6dc0-52b8-a3c9-d22c1ab39bac",
+              "leftValue": "={{ !$json.duplicate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3237b83-606e-57f3-8e19-3bdc0b7837d7",
+      "name": "Acknowledge duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        360
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'duplicate', eventId: $json.eventId }) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "cache-control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "ec6fb3ee-2d02-5583-b68f-1c3fb4184322",
+      "name": "Notify recipient (mock)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Mock notification provider: writes the message to the n8n log\n// (`docker compose logs n8n`). Replace this node with an email/SMS/push node\n// in production; the recipient is an opaque LendLoop user id, so a real\n// provider looks up contact details on its side.\nconst event = $input.first().json;\nconst { loan, toolName } = event;\nconst dates = loan.startDate === loan.endDate ? loan.startDate : `${loan.startDate} to ${loan.endDate}`;\n\nlet message;\nswitch (event.type) {\n  case 'loan.requested':\n    message = `A neighbor asked to borrow your \"${toolName}\" for ${dates}.`;\n    break;\n  case 'loan.approved':\n    message = `Your request to borrow \"${toolName}\" for ${dates} was approved.`;\n    break;\n  case 'loan.declined':\n    message =\n      loan.closedReason === 'listing_removed'\n        ? `\"${toolName}\" is no longer listed, so your request for ${dates} was declined.`\n        : loan.closedReason === 'dates_unavailable'\n          ? `\"${toolName}\" was booked by someone else for ${dates}, so your request was declined.`\n          : `Your request to borrow \"${toolName}\" for ${dates} was declined.`;\n    break;\n  case 'loan.cancelled':\n    message = `The request to borrow your \"${toolName}\" for ${dates} was cancelled.`;\n    break;\n  case 'loan.returned':\n    message = `\"${toolName}\" was marked returned. Thanks for borrowing!`;\n    break;\n  default:\n    throw new Error(`Unsupported event type [correlationId=${event.correlationId}]`);\n}\n\n// Local failure drill: LENDLOOP_MOCK_DELIVERY_FAILURE=true makes the mock\n// provider fail, to exercise Convex retries and the error workflow.\nif ($env.LENDLOOP_MOCK_DELIVERY_FAILURE === 'true') {\n  throw new Error(`Mock notification provider unavailable [correlationId=${event.correlationId}]`);\n}\n\nconsole.log(\n  JSON.stringify({\n    event: 'lendloop.notification_sent',\n    channel: 'mock',\n    eventId: event.eventId,\n    correlationId: event.correlationId,\n    type: event.type,\n    recipientUserId: event.recipient.userId,\n    recipientRole: event.recipient.role,\n    message,\n  }),\n);\nreturn [{ json: { eventId: event.eventId, correlationId: event.correlationId, sentAt: new Date().toISOString() } }];\n"
+      },
+      "notes": "Mock provider: logs the message. Swap for email/SMS in production.",
+      "notesInFlow": true
+    },
+    {
+      "id": "c4047143-5ccb-585a-b762-6f9992c24257",
+      "name": "Remember event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Records the event id once the notification went out. Bounded: entries\n// expire after 14 days and at most 10,000 are kept.\nconst RETENTION_MS = 14 * 24 * 60 * 60 * 1000;\nconst MAX_ENTRIES = 10000;\nconst staticData = $getWorkflowStaticData('global');\nconst now = Date.now();\nconst seen = staticData.notifiedEvents || {};\nconst { eventId, correlationId } = $input.first().json;\nseen[eventId] = now;\n\nconst kept = Object.entries(seen)\n  .filter(([, at]) => now - at < RETENTION_MS)\n  .sort((a, b) => b[1] - a[1])\n  .slice(0, MAX_ENTRIES);\nstaticData.notifiedEvents = Object.fromEntries(kept);\nreturn [{ json: { status: 'sent', eventId, correlationId } }];\n"
+      }
+    },
+    {
+      "id": "655bd8dd-8a5c-5132-bd4a-9c8bf37f591b",
+      "name": "Acknowledge sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1680,
+        100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'sent', eventId: $json.eventId }) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "cache-control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Loan event webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature & payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature & payload": {
+      "main": [
+        [
+          {
+            "node": "Verified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verified?": {
+      "main": [
+        [
+          {
+            "node": "Already notified?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already notified?": {
+      "main": [
+        [
+          {
+            "node": "New event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New event?": {
+      "main": [
+        [
+          {
+            "node": "Notify recipient (mock)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify recipient (mock)": {
+      "main": [
+        [
+          {
+            "node": "Remember event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember event": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": "LLerrorHandler01",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

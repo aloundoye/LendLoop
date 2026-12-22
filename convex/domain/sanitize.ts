@@ -19,7 +19,6 @@ export const MAX_INCIDENT_MESSAGE_LENGTH = 300;
 export function sanitizeOperationalText(raw: string, maxLength = MAX_INCIDENT_MESSAGE_LENGTH): string {
   // Keep only the first line: stack traces and multi-line dumps are dropped.
   let text = raw.split(/\r?\n/)[0] ?? "";
-  // eslint-disable-next-line no-control-regex
   text = text.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
   for (const [pattern, replacement] of REDACTIONS) text = text.replace(pattern, replacement);
   if (text.length > maxLength) text = `${text.slice(0, maxLength - 1)}…`;

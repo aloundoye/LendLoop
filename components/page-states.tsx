@@ -22,9 +22,22 @@ export function PageHeader({
   );
 }
 
-export function SectionHeading({ children, count }: { children: ReactNode; count?: number }) {
+export function SectionHeading({
+  children,
+  count,
+  id,
+  className,
+}: {
+  children: ReactNode;
+  count?: number;
+  id?: string;
+  className?: string;
+}) {
   return (
-    <h2 className="flex items-baseline gap-2 pt-8 pb-3 font-sans text-sm font-semibold tracking-normal text-foreground first:pt-0">
+    <h2
+      id={id}
+      className={cn("flex items-baseline gap-2 pb-3 font-sans text-sm font-semibold tracking-normal text-foreground", className)}
+    >
       {children}
       {count !== undefined ? (
         <span className="tabular text-sm font-normal text-muted-foreground">{count}</span>
