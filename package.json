@@ -36,7 +36,7 @@
     "@clerk/testing": "^2.3.22",
     "@edge-runtime/vm": "^5.0.0",
     "@playwright/test": "^1.66.1",
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/turbopack": "4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
