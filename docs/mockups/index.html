@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LendLoop · Interactive mockups</title>
+<!--
+  Self-contained interactive mockup of LendLoop's core flows and design
+  system. Open this file in a browser; no build step or backend is needed.
+  Everything here is simulated in memory: no data leaves the page. Colors,
+  spacing and copy mirror the real app (app/globals.css, components/,
+  features/). Fonts load from Google Fonts when online and fall back to
+  system fonts offline.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --background: #fafaf9; --foreground: #1c1917; --card: #ffffff;
+    --primary: #2d6a4f; --primary-foreground: #ffffff; --primary-hover: #24563f;
+    --secondary: #f2f1ef; --muted: #f5f5f4; --muted-foreground: #57534e;
+    --accent: #ecf5ef; --accent-foreground: #1f4d38; --destructive: #b42318;
+    --border: #e7e5e4; --input: #918a83; --ring: #3f8f6a;
+    --pending: #8a4b0b; --pending-soft: #fef6e7; --active: #1f5c40; --active-soft: #ecf5ef;
+    --overdue: #a4161a; --overdue-soft: #fdecec; --returned: #3d4f63; --returned-soft: #eef2f7;
+    --closed: #57534e; --closed-soft: #f2f1ef;
+    --radius: 10px;
+    --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-heading: "Bricolage Grotesque", var(--font-sans);
+    --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: var(--font-sans); background: var(--background); color: var(--foreground); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p { margin: 0; }
+  h1[tabindex="-1"]:focus { outline: none; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--ring) 50%, transparent); outline-offset: 2px; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--font-mono); font-size: 12px; }
+  .muted { color: var(--muted-foreground); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .heading { font-family: var(--font-heading); letter-spacing: -0.02em; }
+
+  /* Docs chrome ------------------------------------------------------ */
+  .doc-bar { position: sticky; top: 0; z-index: 30; background: #1c1917; color: #fafaf9; }
+  .doc-bar-inner { max-width: 1200px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  .doc-bar strong { font-family: var(--font-heading); font-size: 17px; }
+  .doc-tabs { display: flex; gap: 4px; }
+  .doc-tab { background: transparent; border: 0; color: #d6d3d1; padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+  .doc-tab[aria-selected="true"] { background: #fafaf9; color: #1c1917; }
+  .doc-note { font-size: 13px; color: #d6d3d1; margin-left: auto; }
+  .doc-page { max-width: 1200px; margin: 0 auto; padding: 28px 20px 80px; }
+  .doc-page[hidden] { display: none; }
+  .doc-intro { max-width: 70ch; margin-bottom: 20px; color: var(--muted-foreground); font-size: 15px; }
+  .doc-intro strong { color: var(--foreground); }
+
+  /* Prototype controls ---------------------------------------------- */
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 12px 16px; border: 1px dashed var(--input); border-radius: 12px; background: #fff; margin-bottom: 16px; font-size: 14px; }
+  .controls fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; align-items: center; }
+  .controls legend { float: left; margin-right: 8px; font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 6px 10px; font-size: 13px; }
+  .seg button[aria-pressed="true"] { background: var(--foreground); color: #fff; }
+  .switch-label { display: inline-flex; align-items: center; gap: 8px; }
+  .device { display: inline-flex; gap: 6px; margin-left: auto; }
+
+  /* App frame -------------------------------------------------------- */
+  .frame { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--background); box-shadow: 0 10px 30px rgb(28 25 23 / .08), 0 2px 6px rgb(28 25 23 / .05); margin: 0 auto; transition: max-width .2s; }
+  .frame.mobile { max-width: 390px; }
+  .frame-url { background: #f2f1ef; border-bottom: 1px solid var(--border); padding: 8px 12px; font-size: 12px; color: var(--muted-foreground); display: flex; gap: 8px; align-items: center; }
+  .frame-url span { background: #fff; border-radius: 6px; padding: 3px 10px; flex: 1; }
+  .app { min-height: 640px; position: relative; }
+  .app-header { background: var(--card); border-bottom: 1px solid var(--border); }
+  .app-header-inner { max-width: 1024px; margin: 0 auto; padding: 12px 24px; display: flex; gap: 8px 24px; align-items: center; flex-wrap: wrap; }
+  .mobile .app-header-inner { padding: 12px 16px 0; }
+  .brand { display: inline-flex; gap: 8px; align-items: center; font-family: var(--font-heading); font-weight: 600; font-size: 18px; letter-spacing: -0.02em; background: none; border: 0; padding: 0; }
+  .nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .mobile .nav { order: 3; width: 100%; padding-bottom: 8px; }
+  .nav button { border: 0; background: transparent; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; }
+  .nav button:hover { background: var(--muted); color: var(--foreground); }
+  .nav button[aria-current="page"] { background: var(--accent); color: var(--accent-foreground); }
+  .avatar { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: #fff; background: #6d5bd0; }
+  .main { max-width: 1024px; margin: 0 auto; padding: 32px 24px 48px; }
+  .mobile .main { padding: 24px 16px 40px; }
+
+  .page-header { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; padding-bottom: 24px; }
+  .page-header h1 { font-family: var(--font-heading); letter-spacing: -0.02em; font-size: 30px; font-weight: 600; line-height: 1.2; }
+  .mobile .page-header h1 { font-size: 24px; }
+  .page-header p { margin-top: 4px; font-size: 14px; color: var(--muted-foreground); max-width: 65ch; }
+  .section { margin-top: 40px; }
+  .section:first-child, .page-header + .section { margin-top: 0; }
+  .section-title { display: flex; gap: 8px; align-items: baseline; font-size: 14px; font-weight: 600; padding-bottom: 12px; }
+  .section-title .count { font-weight: 400; color: var(--muted-foreground); }
+
+  /* Components --------------------------------------------------------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid transparent; font-size: 14px; font-weight: 500; white-space: nowrap; background: var(--primary); color: var(--primary-foreground); }
+  .btn:hover { background: var(--primary-hover); }
+  .btn:disabled { opacity: .5; }
+  .btn.lg { height: 44px; padding: 0 20px; font-size: 16px; }
+  .btn.sm { height: 28px; font-size: 13px; }
+  .btn.outline { background: #fff; color: var(--foreground); border-color: var(--border); }
+  .btn.outline:hover { background: var(--muted); }
+  .btn.ghost { background: transparent; color: var(--muted-foreground); }
+  .btn.ghost:hover { background: var(--muted); color: var(--destructive); }
+  .btn.destructive { background: color-mix(in srgb, var(--destructive) 10%, #fff); color: var(--destructive); }
+  .btn.destructive:hover { background: color-mix(in srgb, var(--destructive) 18%, #fff); }
+  .btn svg { width: 16px; height: 16px; }
+
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: #fff; color: var(--muted-foreground); font-size: 14px; font-weight: 500; white-space: nowrap; }
+  .chip:hover { border-color: var(--input); color: var(--foreground); }
+  .chip svg { width: 16px; height: 16px; flex: none; }
+  .chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; margin: 0 -2px 24px; }
+
+  .badge { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .badge svg { width: 14px; height: 14px; }
+  .b-pending { background: var(--pending-soft); color: var(--pending); }
+  .b-approved { background: var(--active-soft); color: var(--active); }
+  .b-overdue { background: var(--overdue-soft); color: var(--overdue); }
+  .b-returned { background: var(--returned-soft); color: var(--returned); }
+  .b-declined, .b-cancelled { background: var(--closed-soft); color: var(--closed); }
+  .trusted { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: 12px; font-weight: 500; }
+  .trusted svg { width: 14px; height: 14px; }
+
+  .grid2 { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; }
+  .mobile .grid2 { grid-template-columns: 1fr; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; }
+  .eyebrow { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+  .eyebrow svg { width: 14px; height: 14px; }
+  .card h2 { margin-top: 6px; font-size: 18px; font-weight: 600; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .desc { margin-top: 4px; font-size: 14px; color: var(--muted-foreground); line-height: 1.6; }
+  .card .lender { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+  .card .foot { margin-top: auto; padding-top: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+  .avail { font-size: 14px; color: var(--active); }
+  .avail.busy { color: var(--pending); }
+
+  .list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: 14px; }
+  .list > li + li { border-top: 1px solid var(--border); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 20px; }
+  .mobile .row { grid-template-columns: 1fr; }
+  .row h3 { font-size: 16px; font-weight: 600; }
+  .row .meta { margin-top: 4px; font-size: 14px; color: var(--muted-foreground); display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+  .row .meta svg { width: 14px; height: 14px; }
+  .row .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: flex-end; }
+  .mobile .row .actions { justify-content: flex-start; }
+  .note { margin-top: 8px; font-size: 14px; }
+  .note.warn { color: var(--pending); }
+  .note.bad { color: var(--overdue); font-weight: 500; }
+  .quiet-box { border: 1px dashed var(--border); background: #fff; border-radius: 14px; padding: 16px 20px; font-size: 14px; color: var(--muted-foreground); }
+
+  .disclosure { margin-top: 12px; border: 0; background: none; padding: 4px 0; display: inline-flex; gap: 4px; align-items: center; font-size: 14px; font-weight: 500; color: var(--muted-foreground); }
+  .disclosure:hover { color: var(--foreground); }
+  .disclosure svg { width: 16px; height: 16px; transition: transform .15s; }
+  .disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .timeline { list-style: none; margin: 4px 0 0; padding: 4px 0 4px 16px; border-left: 1px solid var(--border); max-width: 36rem; }
+  .timeline li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; padding: 4px 0; }
+  .timeline svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--active); }
+  .timeline li.failed, .timeline li.failed svg { color: var(--overdue); }
+  .timeline time { margin-left: auto; color: var(--muted-foreground); white-space: nowrap; padding-left: 12px; }
+
+  .empty { text-align: center; background: #fff; border: 1px dashed var(--border); border-radius: 14px; padding: 48px 24px; }
+  .empty p:first-child { font-weight: 500; }
+  .empty .sub { margin: 4px auto 0; max-width: 24rem; font-size: 14px; color: var(--muted-foreground); }
+  .empty .act { margin-top: 20px; }
+
+  .banner { padding: 12px 16px; border-radius: 10px; font-size: 14px; }
+  .banner.good { background: var(--active-soft); color: var(--active); }
+  .banner.warn { background: var(--pending-soft); color: var(--pending); }
+  .banner.bad { background: var(--overdue-soft); color: var(--overdue); }
+
+  .table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--border); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 500; color: var(--foreground); padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--muted); border-radius: 10px; margin-bottom: 16px; }
+  .tabs button { border: 0; background: transparent; padding: 4px 10px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--muted-foreground); }
+  .tabs button[aria-selected="true"] { background: #fff; color: var(--foreground); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+
+  .toggle { width: 32px; height: 18px; border-radius: 999px; background: var(--input); border: 0; position: relative; padding: 0; flex: none; }
+  .toggle::after { content: ""; position: absolute; top: 1px; left: 1px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .toggle[aria-checked="true"] { background: var(--primary); }
+  .toggle[aria-checked="true"]::after { transform: translateX(14px); }
+  .toggle:disabled { opacity: .5; }
+
+  /* Dialogs ------------------------------------------------------------ */
+  .overlay { position: fixed; inset: 0; background: rgb(28 25 23 / .35); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; z-index: 10; }
+  .dialog { width: 100%; max-width: 440px; background: #fff; border-radius: 14px; box-shadow: 0 20px 40px rgb(0 0 0 / .2); padding: 20px; max-height: calc(100dvh - 32px); overflow: auto; }
+  .dialog.wide { max-width: 520px; }
+  .dialog h2 { font-size: 17px; font-weight: 600; }
+  .dialog .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+  .dialog .desc p + p { margin-top: 8px; }
+  .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 14px; font-weight: 500; }
+  .field input, .field select, .field textarea { border: 1px solid var(--input); border-radius: 8px; padding: 6px 10px; background: #fff; min-height: 36px; }
+  .field textarea { resize: vertical; }
+  .field [aria-invalid="true"] { border-color: var(--destructive); box-shadow: 0 0 0 3px color-mix(in srgb, var(--destructive) 18%, transparent); }
+  .field .err { font-size: 14px; color: var(--overdue); }
+  .field .hint { font-size: 12px; color: var(--muted-foreground); }
+  .fields { display: grid; gap: 20px; margin-top: 20px; }
+  .fields .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .alert { margin-top: 16px; padding: 8px 12px; border-radius: 8px; background: var(--overdue-soft); color: var(--overdue); font-size: 14px; }
+  .info { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: var(--muted); font-size: 14px; }
+
+  .toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 20; width: min(360px, calc(100% - 32px)); }
+  .toast { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 20px rgb(0 0 0 / .12); font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
+  .toast svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--active); }
+  .toast.error svg { color: var(--overdue); }
+  .toast .t-sub { color: var(--muted-foreground); font-size: 13px; }
+
+  /* Landing ------------------------------------------------------------ */
+  .hero { display: grid; gap: 40px; grid-template-columns: minmax(0, 1fr) 18rem; align-items: end; padding: 48px 0 56px; }
+  .mobile .hero { grid-template-columns: 1fr; padding-top: 24px; }
+  .hero h1 { font-family: var(--font-heading); font-weight: 700; font-size: 56px; line-height: 1.05; letter-spacing: -0.03em; max-width: 14ch; }
+  .mobile .hero h1 { font-size: 36px; }
+  .hero .lead { margin-top: 20px; max-width: 36rem; font-size: 18px; line-height: 1.6; color: var(--muted-foreground); }
+  .steps { list-style: none; margin: 0; padding: 0 0 0 24px; border-left: 1px solid var(--border); display: grid; gap: 20px; }
+  .mobile .steps { border-left: 0; border-top: 1px solid var(--border); padding: 24px 0 0; }
+  .steps li { display: flex; gap: 12px; font-size: 14px; }
+  .steps .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-foreground); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+  .catalog { border-top: 1px solid var(--border); padding: 48px 0; }
+  .catalog-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 40px; margin-top: 32px; }
+  .mobile .catalog-groups { grid-template-columns: 1fr; }
+  .catalog-groups h3 { display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+  .catalog-groups h3 svg { width: 16px; height: 16px; color: var(--primary); }
+  .catalog-groups ul { list-style: none; margin: 0; padding-left: 16px; border-left: 1px solid var(--border); font-size: 14px; color: var(--muted-foreground); display: grid; gap: 4px; }
+
+  /* Design system page ------------------------------------------------- */
+  .ds-section { margin-top: 48px; }
+  .ds-section:first-of-type { margin-top: 0; }
+  .ds-section > h2 { font-family: var(--font-heading); font-size: 24px; letter-spacing: -0.02em; margin-bottom: 4px; }
+  .ds-section > p { color: var(--muted-foreground); font-size: 14px; max-width: 70ch; margin-bottom: 20px; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .swatch { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fff; font-size: 13px; }
+  .swatch .chipcolor { height: 64px; display: flex; align-items: flex-end; padding: 8px 10px; font-weight: 500; }
+  .swatch .info2 { padding: 8px 10px; display: grid; gap: 2px; }
+  .pass { color: var(--active); font-weight: 600; }
+  .specimen { display: grid; gap: 14px; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+  .specimen .spec-row { display: grid; grid-template-columns: 9rem 1fr; gap: 16px; align-items: baseline; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .tile { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .tile > h3 { font-size: 13px; font-weight: 600; color: var(--muted-foreground); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 14px; }
+  .tile .wrap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .skeleton { background: var(--muted); border-radius: 6px; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .5; } }
+  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } * { transition: none !important; } }
+
+  /* Flows page ----------------------------------------------------------- */
+  .flow-grid { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
+  .flow-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+  .flow-card h2 { font-family: var(--font-heading); font-size: 20px; letter-spacing: -0.02em; }
+  .flow-card > p { margin-top: 4px; font-size: 14px; color: var(--muted-foreground); }
+  .flow-card svg { width: 100%; height: auto; margin-top: 16px; }
+  .seq { list-style: none; margin: 16px 0 0; padding: 0; counter-reset: s; display: grid; gap: 10px; }
+  .seq li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 14px; }
+  .seq li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-foreground); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
+  .seq .who { font-weight: 600; }
+  .try { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .journeys { display: grid; gap: 12px; margin-top: 24px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .journey { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .journey h3 { font-size: 15px; font-weight: 600; }
+  .journey p { font-size: 14px; color: var(--muted-foreground); flex: 1; }
+</style>
+</head>
+<body>
+<header class="doc-bar">
+  <div class="doc-bar-inner">
+    <strong>LendLoop mockups</strong>
+    <div class="doc-tabs" role="tablist" aria-label="Mockup sections">
+      <button class="doc-tab" role="tab" id="tab-proto" aria-controls="page-proto" aria-selected="true">Prototype</button>
+      <button class="doc-tab" role="tab" id="tab-flows" aria-controls="page-flows" aria-selected="false" tabindex="-1">Flows</button>
+      <button class="doc-tab" role="tab" id="tab-ds" aria-controls="page-ds" aria-selected="false" tabindex="-1">Design system</button>
+    </div>
+    <span class="doc-note">Simulated data · nothing is saved or sent</span>
+  </div>
+</header>
+
+<!-- PROTOTYPE ============================================================ -->
+<section class="doc-page" id="page-proto" role="tabpanel" aria-labelledby="tab-proto">
+  <p class="doc-intro">
+    <strong>Click through the real flows.</strong> Switch between a borrower (Jordan) and a lender who is also an
+    administrator (Riley). Notifications are simulated: each loan change goes through a pretend outbox and shows up
+    in the loan's <em>Notifications</em> a moment later. Turn on the failure drill to watch retries, give-ups and
+    admin recovery. The demo date is fixed at <strong>Tue, Dec 22, 2026 (UTC)</strong>.
+  </p>
+  <div class="controls">
+    <fieldset>
+      <legend>View as</legend>
+      <div class="seg" id="persona">
+        <button data-persona="visitor" aria-pressed="false">Visitor</button>
+        <button data-persona="jordan" aria-pressed="true">Jordan · borrower</button>
+        <button data-persona="riley" aria-pressed="false">Riley · lender &amp; admin</button>
+      </div>
+    </fieldset>
+    <label class="switch-label">
+      <button class="toggle" role="switch" id="drill" aria-checked="false" aria-label="Failure drill"></button>
+      Failure drill <span class="muted">(notifications fail)</span>
+    </label>
+    <button class="btn outline sm" id="run-reminders">Run daily reminders</button>
+    <button class="btn ghost sm" id="reset">Reset demo</button>
+    <div class="device seg" aria-label="Viewport">
+      <button data-device="desktop" aria-pressed="true">Desktop</button>
+      <button data-device="mobile" aria-pressed="false">Mobile</button>
+    </div>
+  </div>
+  <div class="frame" id="frame">
+    <div class="frame-url" aria-hidden="true"><span id="url">localhost:3000/explore</span></div>
+    <div class="app" id="app"></div>
+  </div>
+</section>
+
+<!-- FLOWS ================================================================ -->
+<section class="doc-page" id="page-flows" role="tabpanel" aria-labelledby="tab-flows" hidden>
+  <p class="doc-intro"><strong>How a loan moves, and how people hear about it.</strong> Each "Try it" opens the prototype at the right step.</p>
+  <div class="flow-grid">
+    <article class="flow-card">
+      <h2>Loan lifecycle</h2>
+      <p>Five persisted states. <em>Overdue</em> is derived: an approved loan whose last day has passed (UTC).</p>
+      <svg viewBox="0 0 520 240" role="img" aria-labelledby="sm-title sm-desc">
+        <title id="sm-title">Loan state machine</title>
+        <desc id="sm-desc">Pending can become Approved (lender), Declined (lender) or Cancelled (borrower). Approved becomes Returned (lender). Approved shows as Overdue after the end date.</desc>
+        <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57534e"/></marker></defs>
+        <g font-family="Geist, system-ui, sans-serif" font-size="13">
+          <rect x="20" y="105" width="110" height="44" rx="22" fill="#fef6e7" stroke="#8a4b0b"/><text x="75" y="132" text-anchor="middle" fill="#8a4b0b" font-weight="600">Pending</text>
+          <rect x="210" y="25" width="120" height="44" rx="22" fill="#ecf5ef" stroke="#1f5c40"/><text x="270" y="52" text-anchor="middle" fill="#1f5c40" font-weight="600">Approved</text>
+          <rect x="210" y="105" width="120" height="44" rx="22" fill="#f2f1ef" stroke="#57534e"/><text x="270" y="132" text-anchor="middle" fill="#57534e" font-weight="600">Declined</text>
+          <rect x="210" y="185" width="120" height="44" rx="22" fill="#f2f1ef" stroke="#57534e"/><text x="270" y="212" text-anchor="middle" fill="#57534e" font-weight="600">Cancelled</text>
+          <rect x="400" y="25" width="110" height="44" rx="22" fill="#eef2f7" stroke="#3d4f63"/><text x="455" y="52" text-anchor="middle" fill="#3d4f63" font-weight="600">Returned</text>
+          <rect x="400" y="105" width="110" height="44" rx="22" fill="#fdecec" stroke="#a4161a" stroke-dasharray="5 4"/><text x="455" y="132" text-anchor="middle" fill="#a4161a" font-weight="600">Overdue</text>
+          <path d="M130 118 L208 55" stroke="#57534e" fill="none" marker-end="url(#arr)"/><text x="150" y="72" text-anchor="end" fill="#57534e">approve · lender</text>
+          <path d="M130 127 L208 127" stroke="#57534e" fill="none" marker-end="url(#arr)"/><text x="140" y="120" fill="#57534e">decline</text>
+          <path d="M130 136 L208 200" stroke="#57534e" fill="none" marker-end="url(#arr)"/><text x="165" y="198" text-anchor="end" fill="#57534e">cancel · borrower</text>
+          <path d="M330 47 L398 47" stroke="#57534e" fill="none" marker-end="url(#arr)"/><text x="337" y="40" fill="#57534e">return</text>
+          <path d="M310 69 Q360 110 398 122" stroke="#a4161a" stroke-dasharray="4 3" fill="none" marker-end="url(#arr)"/><text x="358" y="92" fill="#a4161a">after end date</text>
+          <path d="M455 105 L455 71" stroke="#57534e" fill="none" marker-end="url(#arr)"/><text x="462" y="92" fill="#57534e">return</text>
+        </g>
+      </svg>
+      <p style="margin-top:12px;font-size:14px">Approving a request auto-declines other pending requests that overlap it (<em>"those dates were booked by another request"</em>). Approved loans for a tool never overlap, even under concurrent approvals.</p>
+      <div class="try">
+        <button class="btn outline sm" data-try="request">Try: request a tool</button>
+        <button class="btn outline sm" data-try="approve">Try: approve</button>
+        <button class="btn outline sm" data-try="return">Try: mark returned</button>
+      </div>
+    </article>
+
+    <article class="flow-card">
+      <h2>Notification pipeline</h2>
+      <p>At-least-once delivery through a transactional outbox, signed in both directions.</p>
+      <ol class="seq">
+        <li><span><span class="who">Convex mutation</span> changes the loan and writes an outbox event in the same transaction.</span></li>
+        <li><span><span class="who">Delivery action</span> signs the event (HMAC-SHA256, v1) and POSTs it to the n8n webhook, 10&nbsp;s timeout.</span></li>
+        <li><span><span class="who">n8n · Workflow A</span> verifies the signature over the raw body, skips duplicates, sends the notification (mocked) and answers 200.</span></li>
+        <li><span><span class="who">Convex</span> marks the event delivered and adds "… notification sent" to the loan's activity.</span></li>
+        <li><span><span class="who">On failure</span>: retries with exponential backoff and jitter, up to 6 attempts, then "gave up" in Admin → Automation, with <em>Retry now</em>. Workflow C records the failed n8n run as an incident.</span></li>
+      </ol>
+      <div class="try">
+        <button class="btn outline sm" data-try="drill">Try: failure drill</button>
+        <button class="btn outline sm" data-try="admin">Try: admin recovery</button>
+      </div>
+    </article>
+
+    <article class="flow-card">
+      <h2>Daily overdue reminders</h2>
+      <p>Workflow B runs at 09:00 UTC. At most one reminder per overdue loan per UTC day.</p>
+      <ol class="seq">
+        <li><span><span class="who">n8n</span> claims overdue loans page by page (signed). Each claim has a 15-minute lease and a key <span class="mono">overdue:&lt;loan&gt;:&lt;date&gt;</span>.</span></li>
+        <li><span><span class="who">n8n</span> sends each reminder (mocked); a failure for one loan doesn't stop the others.</span></li>
+        <li><span><span class="who">n8n</span> reports every outcome back. Recording is idempotent per key, so re-running the workflow never sends a second reminder the same day.</span></li>
+      </ol>
+      <div class="try"><button class="btn outline sm" data-try="reminders">Try: run reminders twice</button></div>
+    </article>
+
+    <article class="flow-card">
+      <h2>Who can do what</h2>
+      <p>Enforced in every Convex function, not just hidden in the UI.</p>
+      <div class="table-wrap" style="margin-top:16px">
+        <table>
+          <thead><tr><th>Action</th><th>Borrower</th><th>Lender</th><th>Admin</th></tr></thead>
+          <tbody>
+            <tr><td>Request a tool</td><td>✓ <span class="muted">not own</span></td><td>—</td><td>as a user</td></tr>
+            <tr><td>Cancel pending request</td><td>✓</td><td>—</td><td>—</td></tr>
+            <tr><td>Approve / decline / mark returned</td><td>—</td><td>✓</td><td>—</td></tr>
+            <tr><td>See a loan &amp; its activity</td><td>✓</td><td>✓</td><td>all loans</td></tr>
+            <tr><td>Edit / remove listing</td><td>—</td><td>own</td><td>remove any</td></tr>
+            <tr><td>Trusted-lender badge</td><td>—</td><td>—</td><td>✓ <span class="muted">not self</span></td></tr>
+            <tr><td>Grant admin</td><td colspan="3">operator CLI only (<span class="mono">npx convex run</span>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </div>
+
+  <h2 class="heading" style="font-size:22px;margin-top:40px">States worth seeing</h2>
+  <div class="journeys">
+    <div class="journey"><h3>First use</h3><p>A new neighbor with no listings or requests: every list explains what belongs there and offers the one useful next step.</p><button class="btn outline sm" data-try="empty">Show empty states</button></div>
+    <div class="journey"><h3>Overdue</h3><p>Sam has Riley's ladder two days past its due date. Riley sees it under "Lent out" with an Overdue badge and the reminders sent.</p><button class="btn outline sm" data-try="overdue">Show overdue loan</button></div>
+    <div class="journey"><h3>Removal rules</h3><p>A listing that's lent out can't be removed. The dialog says why and where to go instead of failing after the click.</p><button class="btn outline sm" data-try="remove">Try removing a lent tool</button></div>
+    <div class="journey"><h3>Form validation</h3><p>The listing form uses the same rules as the backend, keeps what you typed and puts each message next to its field.</p><button class="btn outline sm" data-try="form">Open the listing form</button></div>
+  </div>
+</section>
+
+<!-- DESIGN SYSTEM ======================================================== -->
+<section class="doc-page" id="page-ds" role="tabpanel" aria-labelledby="tab-ds" hidden>
+  <p class="doc-intro"><strong>The tokens and components the app is built from</strong> (Tailwind v4 theme in <span class="mono">app/globals.css</span>, shadcn/ui components). Contrast ratios are measured WCAG 2.x values for each pairing as used.</p>
+
+  <div class="ds-section">
+    <h2>Color</h2>
+    <p>Warm stone neutrals and one forest-green action color. Status colors are always text on a soft tint of the same hue, and they always come with an icon and a word, so meaning survives without color.</p>
+    <div class="swatches" id="swatches"></div>
+  </div>
+
+  <div class="ds-section">
+    <h2>Type</h2>
+    <p>Bricolage Grotesque for page and hero headings, Geist for everything else. Dates and counts use tabular figures so lists line up.</p>
+    <div class="specimen">
+      <div class="spec-row"><span class="muted mono">Hero · 56/1.05</span><span class="heading" style="font-size:56px;font-weight:700;line-height:1.05">Borrow what you need.</span></div>
+      <div class="spec-row"><span class="muted mono">Page · 30/1.2</span><span class="heading" style="font-size:30px;font-weight:600">Incoming requests</span></div>
+      <div class="spec-row"><span class="muted mono">Card title · 18</span><span style="font-size:18px;font-weight:600">Cordless drill with two batteries</span></div>
+      <div class="spec-row"><span class="muted mono">Body · 16/1.5</span><span>Borrow a drill for the weekend instead of buying one you'll use twice.</span></div>
+      <div class="spec-row"><span class="muted mono">Secondary · 14</span><span class="muted" style="font-size:14px">18V drill/driver, two batteries and charger, plus a basic bit set.</span></div>
+      <div class="spec-row"><span class="muted mono">Caption · 12</span><span class="muted" style="font-size:12px;font-weight:500">Power tools · Like new</span></div>
+      <div class="spec-row"><span class="muted mono">Tabular</span><span class="tabular">Dec 24 – Dec 26 · 3 days</span></div>
+    </div>
+  </div>
+
+  <div class="ds-section">
+    <h2>Components</h2>
+    <p>One primary action per view. On browse pages, card actions are secondary, and the dialog holds the primary commitment.</p>
+    <div class="gallery" id="gallery"></div>
+  </div>
+</section>
+
+<script>
+"use strict";
+/* ---------------------------------------------------------------------
+ * Tiny in-memory model of LendLoop. Rules mirror convex/domain/*.ts:
+ * inclusive UTC day ranges, no past starts, max 30 days, approved loans
+ * never overlap, approving auto-declines overlapping pending requests.
+ * ------------------------------------------------------------------- */
+const TODAY = "2026-12-22";
+const CATEGORIES = { power_tools: "Power tools", hand_tools: "Hand tools", gardening: "Gardening", kitchen: "Kitchen", camping: "Camping", automotive: "Automotive", other: "Other" };
+const CONDITIONS = { new: "New", like_new: "Like new", good: "Good", fair: "Fair", worn: "Well used" };
+const ICON = {
+  power_tools: '<path d="M10 3H5a2 2 0 0 0-2 2v6h7l2-2h6V5h-6"/><path d="M8 11v9h4l1-9"/><path d="M18 7h3"/>',
+  hand_tools: '<path d="m15 12-8.4 8.4a2 2 0 1 1-3-3L12 9"/><path d="M17.6 6.4 22 11l-3 3-4.5-4.5"/><path d="M15 4l5 5"/>',
+  gardening: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
+  kitchen: '<path d="M2 12h20"/><path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="m4 8 16-4"/><path d="m8.9 6.8-.8-3a2 2 0 0 1 1.4-2.4l2-.5a2 2 0 0 1 2.4 1.4l.8 3"/>',
+  camping: '<path d="M3.5 21 14 3"/><path d="M20.5 21 10 3"/><path d="M15.5 21 12 15l-3.5 6"/><path d="M2 21h20"/>',
+  automotive: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2.7-3.4A2 2 0 0 0 13.7 6H8.4a2 2 0 0 0-1.7 1L5 10l-2 .9A2 2 0 0 0 2 12.7V16c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/>',
+  other: '<path d="M11 21.7a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/>',
+  pending: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  approved: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  overdue: '<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  returned: '<path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l2-1.1"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  declined: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  cancelled: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.7 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  bell: '<path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.6 18 8A6 6 0 0 0 6 8c0 4.6-1.4 6-2.7 7.3"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  check: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+};
+const svg = (name, cls = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="${cls}">${ICON[name]}</svg>`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/* Dates: inclusive UTC calendar days, as in convex/domain/dates.ts. */
+const dayMs = 86400000;
+const toMs = (d) => Date.parse(d + "T00:00:00Z");
+const addDays = (d, n) => new Date(toMs(d) + n * dayMs).toISOString().slice(0, 10);
+const daysBetween = (a, b) => Math.round((toMs(b) - toMs(a)) / dayMs);
+const len = (r) => daysBetween(r.startDate, r.endDate) + 1;
+const overlaps = (a, b) => a.startDate <= b.endDate && b.startDate <= a.endDate;
+const fmtDay = (d) => new Date(toMs(d)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const fmtRange = (r) => (r.startDate === r.endDate ? fmtDay(r.startDate) : `${fmtDay(r.startDate)} – ${fmtDay(r.endDate)}`) + ` · ${len(r)} ${len(r) === 1 ? "day" : "days"}`;
+function checkRange(r) {
+  if (!r.startDate || !r.endDate) return "Choose a start and end date.";
+  if (r.startDate > r.endDate) return "The start date must be on or before the end date.";
+  if (r.startDate < TODAY) return "Requests can't start in the past.";
+  if (len(r) > 30) return "Loans can be at most 30 days long.";
+  if (daysBetween(TODAY, r.startDate) > 180) return "Requests can start at most 180 days from today.";
+  return null;
+}
+const ago = (minutes) => minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : minutes < 2880 ? "yesterday" : `${Math.round(minutes / 1440)} days ago`;
+
+const PEOPLE = { jordan: "Jordan", riley: "Riley", ana: "Ana", sam: "Sam", lee: "Lee" };
+const NOTE = {
+  "loan.requested": ["Borrow request notification", "lender"],
+  "loan.approved": ["Approval notification", "borrower"],
+  "loan.declined": ["Decline notification", "borrower"],
+  "loan.cancelled": ["Cancellation notification", "lender"],
+  "loan.returned": ["Return confirmation", "borrower"],
+};
+
+function seed() {
+  return {
+    persona: "jordan", screen: "explore", adminTab: "loans", filter: null, drill: false, device: "desktop",
+    clock: 0, // simulated minutes since page load, for "x min ago"
+    users: { riley: { trusted: true, role: "admin" }, jordan: { trusted: false, role: "user" }, ana: { trusted: true, role: "user" }, sam: { trusted: false, role: "user" }, lee: { trusted: false, role: "user" } },
+    tools: [
+      { id: "t1", owner: "riley", name: "Cordless drill with two batteries", category: "power_tools", condition: "like_new", description: "18V drill/driver, two batteries and charger, plus a basic bit set. Batteries last a full afternoon.", active: true },
+      { id: "t2", owner: "riley", name: "Extension ladder (6 m)", category: "hand_tools", condition: "good", description: "Aluminium two-section ladder. Heavy: you'll want a car or a second person to carry it.", active: true },
+      { id: "t3", owner: "sam", name: "Pressure washer", category: "power_tools", condition: "good", description: "Electric, 130 bar, with a patio cleaner attachment. Bring your own outdoor extension cord.", active: true },
+      { id: "t4", owner: "ana", name: "Stand mixer", category: "kitchen", condition: "like_new", description: "5-quart stand mixer with dough hook, whisk and paddle. Great for holiday baking.", active: true },
+      { id: "t5", owner: "sam", name: "Four-person tent", category: "camping", condition: "fair", description: "Dome tent with rain fly and footprint. One pole sleeve is patched but holds up fine in rain.", active: true },
+      { id: "t6", owner: "lee", name: "Hedge trimmer", category: "gardening", condition: "worn", description: "Corded hedge trimmer, 55 cm blade. Works well but the guard is scratched.", active: true },
+    ],
+    loans: [
+      { id: "l1", tool: "t2", lender: "riley", borrower: "sam", startDate: "2026-12-15", endDate: "2026-12-20", status: "approved" },
+      { id: "l2", tool: "t3", lender: "sam", borrower: "jordan", startDate: "2026-12-27", endDate: "2026-12-29", status: "approved" },
+      { id: "l3", tool: "t5", lender: "sam", borrower: "jordan", startDate: "2026-11-20", endDate: "2026-11-23", status: "returned" },
+      { id: "l4", tool: "t1", lender: "riley", borrower: "ana", startDate: "2026-12-24", endDate: "2026-12-26", status: "pending" },
+      { id: "l5", tool: "t4", lender: "ana", borrower: "jordan", startDate: "2026-12-10", endDate: "2026-12-12", status: "declined" },
+    ],
+    activity: {
+      l1: [ { label: "Overdue reminder sent", at: -1500 }, { label: "Approval notification sent to the borrower", at: -11000 } ],
+      l2: [ { label: "Approval notification sent to the borrower", at: -300 } ],
+      l3: [ { label: "Return confirmation sent to the borrower", at: -40000 } ],
+      l4: [ { label: "Borrow request notification sent to the lender", at: -90 } ],
+      l5: [ { label: "Decline notification to the borrower failed to deliver", at: -2000, failed: true } ],
+    },
+    remindedOn: { l1: "2026-12-21" },
+    failedEvents: [ { id: "e1", loan: "l5", type: "loan.declined", correlation: "7f3c9a2e-41d0-4b8e-9c55-2a6f1e0b7d34", attempts: 6, error: "http_503", at: -2000 } ],
+    pendingEvents: [],
+    incidents: [ { id: "i1", workflow: "LendLoop · A · Loan event notifications", node: "Notify recipient (mock)", execution: "118", correlation: "7f3c9a2e-41d0-4b8e-9c55-2a6f1e0b7d34", message: "Mock notification provider unavailable", at: -2010 } ],
+    audit: [ { at: -20000, who: "operator", action: "user.role_changed", detail: "user → admin" }, { at: -9000, who: "Riley", action: "user.trusted_lender_changed", detail: "Ana: trusted" } ],
+    expanded: {}, dialog: null, toasts: [], seq: 10,
+  };
+}
+let S = seed();
+const tool = (id) => S.tools.find((t) => t.id === id);
+const me = () => S.persona;
+const state = (loan) => (loan.status === "approved" && loan.endDate < TODAY ? "overdue" : loan.status);
+
+/* Simulated outbox: each loan change becomes an event delivered "later". */
+function enqueue(loanId, type) {
+  const ev = { id: "e" + ++S.seq, loan: loanId, type, correlation: crypto.randomUUID(), attempts: 0, error: null, at: S.clock };
+  S.pendingEvents.push(ev);
+  attempt(ev);
+}
+function attempt(ev) {
+  setTimeout(() => {
+    ev.attempts++;
+    const [name, who] = NOTE[ev.type];
+    if (!S.drill) {
+      S.pendingEvents = S.pendingEvents.filter((e) => e !== ev);
+      (S.activity[ev.loan] ||= []).unshift({ label: `${name} sent to the ${who}`, at: S.clock });
+    } else if (ev.attempts < 3) {
+      ev.error = "http_500";
+      if (ev.attempts === 1) S.incidents.unshift({ id: "i" + ++S.seq, workflow: "LendLoop · A · Loan event notifications", node: "Notify recipient (mock)", execution: String(200 + S.seq), correlation: ev.correlation, message: "Mock notification provider unavailable", at: S.clock });
+      attempt(ev); // the real backoff is 30 s → 15 min; compressed here
+    } else {
+      S.pendingEvents = S.pendingEvents.filter((e) => e !== ev);
+      S.failedEvents.unshift({ ...ev, attempts: 6, error: "http_500", at: S.clock });
+      (S.activity[ev.loan] ||= []).unshift({ label: `${name} to the ${who} failed to deliver`, at: S.clock, failed: true });
+    }
+    render();
+  }, 900);
+}
+
+/* Actions (each mirrors a Convex mutation and its rules). */
+const A = {
+  request(toolId, range) {
+    const err = checkRange(range);
+    if (err) return err;
+    const t = tool(toolId);
+    if (t.owner === me()) return "You can't borrow your own tool.";
+    const loan = { id: "l" + ++S.seq, tool: toolId, lender: t.owner, borrower: me(), ...range, status: "pending" };
+    S.loans.unshift(loan);
+    enqueue(loan.id, "loan.requested");
+    toast(`Request sent to ${PEOPLE[t.owner]}`, "You'll see their answer under My requests.");
+  },
+  approve(loanId) {
+    const loan = S.loans.find((l) => l.id === loanId);
+    const clash = S.loans.find((l) => l !== loan && l.tool === loan.tool && l.status === "approved" && overlaps(l, loan));
+    if (clash) return toast("Those dates overlap a loan you've already approved.", null, true);
+    loan.status = "approved";
+    enqueue(loan.id, "loan.approved");
+    for (const other of S.loans) {
+      if (other !== loan && other.tool === loan.tool && other.status === "pending" && overlaps(other, loan)) {
+        other.status = "declined"; other.reason = "dates_unavailable"; enqueue(other.id, "loan.declined");
+      }
+    }
+    toast(`Approved: ${tool(loan.tool).name} for ${PEOPLE[loan.borrower]}`, "They've been notified. Mark it returned when you get it back.");
+  },
+  decline(loanId) { const l = S.loans.find((x) => x.id === loanId); l.status = "declined"; enqueue(l.id, "loan.declined"); toast("Request declined"); },
+  cancel(loanId) { const l = S.loans.find((x) => x.id === loanId); l.status = "cancelled"; enqueue(l.id, "loan.cancelled"); toast("Request cancelled"); },
+  returned(loanId) { const l = S.loans.find((x) => x.id === loanId); l.status = "returned"; enqueue(l.id, "loan.returned"); toast(`${tool(l.tool).name} is back on the shelf`); },
+  remove(toolId) {
+    const t = tool(toolId);
+    t.active = false;
+    for (const l of S.loans) if (l.tool === toolId && l.status === "pending") { l.status = "declined"; l.reason = "listing_removed"; enqueue(l.id, "loan.declined"); }
+    toast(`${t.name} was removed`);
+  },
+};
+
+function toast(title, sub, error) {
+  const t = { id: ++S.seq, title, sub, error };
+  S.toasts.push(t);
+  setTimeout(() => { S.toasts = S.toasts.filter((x) => x !== t); render(); }, 3800);
+}
+
+/* Rendering -------------------------------------------------------------- */
+const app = document.getElementById("app");
+const statusBadge = (st) => `<span class="badge b-${st}">${svg(st)}${st[0].toUpperCase() + st.slice(1)}</span>`;
+const empty = (title, sub, action) => `<div class="empty"><p>${title}</p>${sub ? `<p class="sub">${sub}</p>` : ""}${action ? `<div class="act">${action}</div>` : ""}</div>`;
+const header = (title, desc, action = "") => `<div class="page-header"><div><h1>${title}</h1>${desc ? `<p>${desc}</p>` : ""}</div>${action}</div>`;
+
+function render() {
+  document.getElementById("frame").classList.toggle("mobile", S.device === "mobile");
+  document.querySelectorAll("#persona button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.persona === S.persona)));
+  document.querySelectorAll(".device button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.device === S.device)));
+  document.getElementById("drill").setAttribute("aria-checked", String(S.drill));
+  const path = S.persona === "visitor" ? "/" : "/" + S.screen;
+  document.getElementById("url").textContent = "localhost:3000" + path;
+
+  // Keep keyboard focus stable across re-renders: same control if it still
+  // exists, else a control of the same kind, else the page heading.
+  const active = document.activeElement;
+  const hadFocus = app.contains(active) && active !== app;
+  const focusId = hadFocus && active.id;
+  const dataAttr = hadFocus && [...active.attributes].find((a) => a.name.startsWith("data-"));
+  app.innerHTML = (S.persona === "visitor" ? landing() : shell()) + dialog() +
+    `<div class="toasts" role="status" aria-live="polite">${S.toasts.map((t) => `<div class="toast ${t.error ? "error" : ""}">${svg(t.error ? "declined" : "check")}<div><div>${esc(t.title)}</div>${t.sub ? `<div class="t-sub">${esc(t.sub)}</div>` : ""}</div></div>`).join("")}</div>`;
+  if (!hadFocus) return;
+  const same = focusId ? document.getElementById(focusId)
+    : dataAttr && app.querySelector(`[${dataAttr.name}="${CSS.escape(dataAttr.value)}"]`);
+  if (S.dialog) return same?.focus();
+  const kin = dataAttr && app.querySelector(`[${dataAttr.name}^="${CSS.escape(dataAttr.value.split(":")[0])}"]`);
+  const heading = app.querySelector("h1");
+  heading?.setAttribute("tabindex", "-1");
+  (same || kin || heading)?.focus();
+}
+
+function landing() {
+  const groups = {};
+  for (const t of S.tools.filter((t) => t.active)) (groups[t.category] ||= []).push(t.name);
+  return `<header class="app-header" style="background:transparent;border:0"><div class="app-header-inner"><span class="brand">${loopMark()}LendLoop</span></div></header>
+  <main class="main" style="padding-top:0">
+    <section class="hero"><div>
+      <h1>Borrow what you need. Lend what you don't.</h1>
+      <p class="lead">LendLoop is a tool library run by your neighbors. Borrow a drill for the weekend instead of buying one you'll use twice, and put the ladder in your shed to work.</p>
+      <div style="margin-top:32px"><button class="btn lg" data-act="signin">Sign in to lend or borrow</button></div>
+    </div>
+    <ol class="steps">
+      <li><span class="n">1</span><div><strong style="font-weight:500">List what's in your garage</strong><p class="muted">Add a tool with its condition and a short note. You decide who borrows it and when.</p></div></li>
+      <li><span class="n">2</span><div><strong style="font-weight:500">Ask for the dates you need</strong><p class="muted">Pick a start and end day. The lender approves or declines, and you both get notified.</p></div></li>
+      <li><span class="n">3</span><div><strong style="font-weight:500">Hand it back</strong><p class="muted">The lender marks it returned. If a loan runs late, LendLoop sends the borrower a reminder.</p></div></li>
+    </ol></section>
+    <section class="catalog"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;align-items:baseline">
+      <h2 class="heading" style="font-size:24px;font-weight:600">On the shelf right now</h2><p class="muted" style="font-size:14px">Sign in to see details, condition and availability.</p></div>
+      <div class="catalog-groups">${Object.keys(CATEGORIES).filter((c) => groups[c]).map((c) => `<section><h3>${svg(c)}${CATEGORIES[c]} <span class="muted tabular" style="font-weight:400">${groups[c].length}</span></h3><ul>${groups[c].map((n) => `<li>${esc(n)}</li>`).join("")}</ul></section>`).join("")}</div>
+      <p class="muted" style="font-size:12px;margin-top:24px">Public view shows names and categories only: no owners, descriptions or availability.</p>
+    </section>
+  </main>`;
+}
+const loopMark = () => `<svg viewBox="0 0 32 20" width="32" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="#2d6a4f" stroke-width="3"/><circle cx="22" cy="10" r="7" fill="none" stroke="#2d6a4f" stroke-width="3" opacity=".55"/></svg>`;
+
+function shell() {
+  const links = [["explore", "Explore"], ["listings", "My listings"], ["requests", "My requests"], ["incoming", "Incoming"]];
+  if (S.users[me()].role === "admin") links.push(["admin", "Admin"]);
+  const body = { explore, listings, requests, incoming, admin }[S.screen]();
+  return `<header class="app-header"><div class="app-header-inner"><button class="brand" data-go="explore">${loopMark()}LendLoop</button>
+    <nav class="nav" aria-label="Main">${links.map(([k, l]) => `<button data-go="${k}" ${S.screen === k ? 'aria-current="page"' : ""}>${l}</button>`).join("")}</nav>
+    <span class="avatar" title="${PEOPLE[me()]}">${PEOPLE[me()][0]}</span></div></header><main class="main">${body}</main>`;
+}
+
+function explore() {
+  const tools = S.tools.filter((t) => t.active && (!S.filter || t.category === S.filter));
+  const chips = `<div class="chips" role="group" aria-label="Filter by category"><button class="chip" data-filter="" aria-pressed="${!S.filter}">All</button>${Object.entries(CATEGORIES).map(([k, l]) => `<button class="chip" data-filter="${k}" aria-pressed="${S.filter === k}">${svg(k)}${l}</button>`).join("")}</div>`;
+  const list = tools.length === 0
+    ? empty(`No ${CATEGORIES[S.filter].toLowerCase()} listed yet`, null, `<button class="btn outline" data-filter="">Show all categories</button>`)
+    : `<ul class="grid2">${tools.map(toolCard).join("")}</ul>`;
+  return header("Explore tools", "Everything your neighbors are lending right now.") + chips + list;
+}
+function booked(toolId) { return S.loans.filter((l) => l.tool === toolId && l.status === "approved" && l.endDate >= TODAY).sort((a, b) => a.startDate.localeCompare(b.startDate)); }
+function toolCard(t) {
+  const out = S.loans.some((l) => l.tool === t.id && l.status === "approved" && l.startDate <= TODAY);
+  const next = booked(t.id)[0];
+  const pending = S.loans.some((l) => l.tool === t.id && l.borrower === me() && l.status === "pending");
+  const own = t.owner === me();
+  const action = own ? `<button class="btn outline" data-go="listings">Manage listing</button>`
+    : pending ? `<p class="muted" style="font-size:14px">You've asked for this. <button class="btn ghost sm" style="color:var(--primary);text-decoration:underline;padding:0" data-go="requests">View request</button></p>`
+    : `<button class="btn outline" data-dialog="request:${t.id}">Request to borrow</button>`;
+  return `<li class="card"><p class="eyebrow">${svg(t.category)}${CATEGORIES[t.category]} <span aria-hidden="true">·</span> ${CONDITIONS[t.condition]}</p>
+    <h2>${esc(t.name)}</h2><p class="desc clamp">${esc(t.description)}</p>
+    <div class="lender"><span>Lent by <strong style="font-weight:500">${own ? "you" : PEOPLE[t.owner]}</strong></span>${S.users[t.owner].trusted ? `<span class="trusted">${svg("shield")}Trusted lender</span>` : ""}</div>
+    <div class="foot">${out ? `<p class="avail busy">On loan right now</p>` : `<p class="avail">Available today${next ? `<span class="muted"> · next booked ${fmtRange(next).split(" · ")[0]}</span>` : ""}</p>`}${action}</div></li>`;
+}
+
+function loanRow(l, opts) {
+  const st = state(l);
+  const t = tool(l.tool);
+  const late = st === "overdue" ? daysBetween(l.endDate, TODAY) : 0;
+  const acts = S.activity[l.id] || [];
+  const open = S.expanded[l.id];
+  const reason = l.reason === "listing_removed" ? "The listing was removed" : l.reason === "dates_unavailable" ? "Those dates were booked by another request" : "";
+  return `<li class="row"><div style="min-width:0">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><h3>${esc(t.name)}${t.active ? "" : ' <span class="muted" style="font-weight:400">(listing removed)</span>'}</h3>${statusBadge(st)}</div>
+    <p class="meta">${svg(t.category)}<span class="tabular" style="color:var(--foreground)">${fmtRange(l)}</span><span aria-hidden="true">·</span><span>${opts.who(l)}</span></p>
+    ${late ? `<p class="note bad">Due back ${late === 1 ? "yesterday" : late + " days ago"}</p>` : ""}
+    ${reason ? `<p class="note muted">${reason}</p>` : ""}${opts.note ? opts.note(l) : ""}
+    <button class="disclosure" data-expand="${l.id}" aria-expanded="${!!open}">${svg("chevron")}Notifications</button>
+    ${open ? (acts.length ? `<ol class="timeline">${acts.map((a) => `<li class="${a.failed ? "failed" : ""}">${svg(a.failed ? "declined" : "bell")}<span>${a.label}</span><time>${ago(S.clock - a.at)}</time></li>`).join("")}</ol>` : `<p class="muted" style="font-size:14px;padding:6px 0 0 20px">Nothing sent yet. Notifications usually go out within a minute.</p>`) : ""}
+  </div>${opts.actions ? `<div class="actions">${opts.actions(l)}</div>` : ""}</li>`;
+}
+function groups(loans) {
+  const g = { overdue: [], pending: [], active: [], history: [] };
+  for (const l of loans) { const st = state(l); (st === "overdue" ? g.overdue : st === "pending" ? g.pending : st === "approved" ? g.active : g.history).push(l); }
+  return g;
+}
+const section = (title, items, opts) => items.length ? `<section class="section"><h2 class="section-title">${title}<span class="count tabular">${items.length}</span></h2><ul class="list">${items.map((l) => loanRow(l, opts)).join("")}</ul></section>` : "";
+
+function requests() {
+  const mine = S.loans.filter((l) => l.borrower === me());
+  if (!mine.length) return header("My requests", "Things you've asked to borrow, and what happened next.") + empty("You haven't asked to borrow anything yet", "Find a tool, pick your dates, and the lender gets a notification.", `<button class="btn" data-go="explore">Explore tools</button>`);
+  const g = groups(mine);
+  const who = (l) => `Lent by ${PEOPLE[l.lender]}`;
+  return header("My requests", "Things you've asked to borrow, and what happened next.") +
+    section("Please return", g.overdue, { who, note: (l) => `<p class="note muted">Arrange the hand-off with ${PEOPLE[l.lender]}; they'll mark it returned.</p>` }) +
+    section("Waiting for an answer", g.pending, { who, actions: (l) => `<button class="btn outline" data-dialog="cancel:${l.id}">Cancel request</button>` }) +
+    section("Approved", g.active, { who }) + section("History", g.history, { who });
+}
+
+function incoming() {
+  const mine = S.loans.filter((l) => l.lender === me());
+  const head = header("Incoming requests", "Neighbors asking to borrow your tools.");
+  if (!mine.length) return head + empty("No requests yet", "When someone asks to borrow one of your tools, it shows up here for you to approve or decline.", `<button class="btn outline" data-go="listings">Go to my listings</button>`);
+  const g = groups(mine);
+  const blocked = (l) => l.startDate < TODAY ? "stale" : S.loans.some((o) => o !== l && o.tool === l.tool && o.status === "approved" && overlaps(o, l)) ? "clash" : null;
+  const pending = g.pending.length ? `<ul class="list">${g.pending.map((l) => loanRow(l, {
+      who: (x) => `From ${PEOPLE[x.borrower]}`,
+      note: (x) => blocked(x) ? `<p class="note warn">${blocked(x) === "stale" ? "The start date has passed, so this can't be approved. Decline it and they can ask again." : "These dates overlap a loan you've already approved."}</p>` : "",
+      actions: (x) => `<button class="btn outline" data-dialog="decline:${x.id}">Decline</button>${blocked(x) ? "" : `<button class="btn" data-act="approve:${x.id}">Approve</button>`}`,
+    })).join("")}</ul>` : `<div class="quiet-box">You're all caught up.</div>`;
+  return head + `<section class="section"><h2 class="section-title">Waiting for you<span class="count tabular">${g.pending.length}</span></h2>${pending}</section>` +
+    section("Lent out", [...g.overdue, ...g.active], { who: (l) => `With ${PEOPLE[l.borrower]}`, actions: (l) => `<button class="btn outline" data-dialog="return:${l.id}">Mark returned</button>` }) +
+    section("History", g.history, { who: (l) => `From ${PEOPLE[l.borrower]}` });
+}
+
+function listings() {
+  const mine = S.tools.filter((t) => t.owner === me() && t.active);
+  const add = `<button class="btn" data-dialog="listing:new">${svg("plus")}List a tool</button>`;
+  if (!mine.length) return header("My listings", "Tools you're lending to the neighborhood.") + empty("You haven't listed anything yet", "A ladder, a pressure washer, a stand mixer: anything you'd lend a neighbor. You approve every request.", add);
+  return header("My listings", "Tools you're lending to the neighborhood.", add) + `<ul class="list">${mine.map((t) => {
+    const pend = S.loans.filter((l) => l.tool === t.id && l.status === "pending").length;
+    const appr = S.loans.filter((l) => l.tool === t.id && l.status === "approved");
+    const cur = appr.find((l) => l.startDate <= TODAY);
+    return `<li class="row"><div style="min-width:0"><p class="eyebrow">${svg(t.category)}${CATEGORIES[t.category]} · ${CONDITIONS[t.condition]}</p>
+      <h3 style="margin-top:4px">${esc(t.name)}</h3><p class="muted clamp" style="font-size:14px;margin-top:4px;max-width:65ch">${esc(t.description)}</p>
+      <p class="meta" style="gap:4px 24px;margin-top:12px"><span>Status <span style="color:${cur ? "var(--pending)" : "var(--active)"}">${cur ? "With " + PEOPLE[cur.borrower] : "Available"}</span></span>
+      <span>Requests <span style="color:var(--foreground)">${pend ? `<button class="btn ghost sm" style="padding:0;color:var(--primary);text-decoration:underline" data-go="incoming">${pend} waiting for you</button>` : "None waiting"}</span></span></p>
+      ${appr.length ? `<p class="eyebrow" style="margin-top:12px">Booked</p><ul class="tabular" style="list-style:none;padding:0;margin:4px 0 0;font-size:14px">${appr.map((l) => `<li style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${fmtRange(l)} <span class="muted">· ${PEOPLE[l.borrower]}</span>${state(l) === "overdue" ? statusBadge("overdue") : ""}</li>`).join("")}</ul>` : ""}
+      </div><div class="actions" style="flex-direction:column;align-items:flex-end"><button class="btn outline" data-dialog="listing:${t.id}">Edit</button><button class="btn ghost" data-dialog="remove:${t.id}">Remove</button></div></li>`;
+  }).join("")}</ul>`;
+}
+
+function admin() {
+  const tabs = [["loans", "Loans"], ["listings", "Listings"], ["users", "Neighbors"], ["automation", "Automation"]];
+  const body = { loans: adminLoans, listings: adminListings, users: adminUsers, automation: adminAutomation }[S.adminTab]();
+  return header("Administration", "Loans, listings, neighbors and automation health.") +
+    `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${S.adminTab === k}">${l}</button>`).join("")}</div>${body}`;
+}
+const adminLoans = () => `<div class="table-wrap"><table><thead><tr><th>Tool</th><th>Lender</th><th>Borrower</th><th>Dates</th><th>Status</th></tr></thead><tbody>${S.loans.map((l) => `<tr><td style="font-weight:500">${esc(tool(l.tool).name)}</td><td>${PEOPLE[l.lender]}</td><td>${PEOPLE[l.borrower]}</td><td class="tabular">${fmtRange(l)}</td><td>${statusBadge(state(l))}</td></tr>`).join("")}</tbody></table></div>`;
+const adminListings = () => `<p class="muted" style="font-size:14px;max-width:65ch;margin-bottom:16px">Removing a listing follows the same rules as an owner deleting it: blocked while a loan is out, pending requests declined with notice, history kept. Every removal is audited.</p><div class="table-wrap"><table><thead><tr><th>Tool</th><th>Category</th><th>Owner</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${S.tools.filter((t) => t.active).map((t) => `<tr><td style="font-weight:500">${esc(t.name)}</td><td>${CATEGORIES[t.category]}</td><td>${PEOPLE[t.owner]}</td><td style="text-align:right"><button class="btn ghost sm" data-dialog="remove:${t.id}">Remove</button></td></tr>`).join("")}</tbody></table></div>`;
+const adminUsers = () => `<p class="muted" style="font-size:14px;max-width:65ch;margin-bottom:16px">"Trusted lender" is a badge borrowers see on listings. It grants no permissions. Admin access is granted by an operator from the command line, never from this page.</p><div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Trusted lender</th></tr></thead><tbody>${Object.entries(S.users).map(([k, u]) => `<tr><td style="font-weight:500">${PEOPLE[k]}${k === me() ? ' <span class="muted" style="font-weight:400">(you)</span>' : ""}</td><td style="text-transform:capitalize">${u.role}</td><td><span style="display:inline-flex;gap:8px;align-items:center"><button class="toggle" role="switch" aria-checked="${u.trusted}" aria-label="Trusted lender: ${PEOPLE[k]}" data-trust="${k}" ${k === me() ? "disabled" : ""}></button><span class="muted" style="font-size:14px">${k === me() ? "Another admin must change yours" : u.trusted ? "Trusted" : "Not trusted"}</span></span></td></tr>`).join("")}</tbody></table></div>`;
+function adminAutomation() {
+  const bad = S.failedEvents.length;
+  const banner = bad ? `<p class="banner bad" role="status">${bad} notification${bad === 1 ? "" : "s"} could not be delivered. Loans are unaffected; retry them below.</p>`
+    : S.incidents.length ? `<p class="banner warn" role="status">Everything was delivered, but some workflow runs failed along the way. Review and resolve them below.</p>`
+    : `<p class="banner good" role="status">Everything delivered. No failed notifications, reminders or workflow runs.</p>`;
+  const h = (t, n) => `<h2 class="section-title" style="margin-top:32px">${t}<span class="count tabular">${n}</span></h2>`;
+  return banner +
+    h("Notifications that gave up", S.failedEvents.length) + (S.failedEvents.length ? `<div class="table-wrap"><table><thead><tr><th>Event</th><th>Correlation ID</th><th>Attempts</th><th>Last error</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${S.failedEvents.map((e) => `<tr><td class="mono">${e.type}</td><td class="mono">${e.correlation.slice(0, 13)}…</td><td class="tabular">${e.attempts}</td><td class="mono">${e.error}</td><td style="text-align:right"><button class="btn outline sm" data-act="replay:${e.id}">Retry now</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="font-size:14px">None. Failed deliveries retry automatically up to 6 times before landing here.</p>`) +
+    h("Waiting to send", S.pendingEvents.length) + (S.pendingEvents.length ? `<div class="table-wrap"><table><thead><tr><th>Event</th><th>Attempts so far</th><th>Last error</th></tr></thead><tbody>${S.pendingEvents.map((e) => `<tr><td class="mono">${e.type}</td><td class="tabular">${e.attempts}</td><td class="mono">${e.error || "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted" style="font-size:14px">Nothing queued.</p>`) +
+    h("Failed workflow runs", S.incidents.length) + (S.incidents.length ? `<ul class="list">${S.incidents.map((i) => `<li class="row"><div style="font-size:14px;display:grid;gap:4px;min-width:0"><p style="font-weight:500">${i.workflow} <span class="muted" style="font-weight:400">· ${i.node}</span></p><p class="muted">${i.message} [correlationId=${i.correlation.slice(0, 8)}…]</p><p class="mono muted">execution ${i.execution} · correlation ${i.correlation.slice(0, 13)}… · ${ago(S.clock - i.at)}</p></div><div class="actions"><button class="btn outline sm" data-act="resolve:${i.id}">Mark resolved</button></div></li>`).join("")}</ul>` : `<p class="muted" style="font-size:14px">No open incidents from the n8n error workflow.</p>`) +
+    h("Audit log", S.audit.length) + `<div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>${S.audit.map((a) => `<tr><td class="muted">${ago(S.clock - a.at)}</td><td>${a.who}</td><td class="mono">${a.action}</td><td class="muted">${a.detail}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+/* Dialogs ------------------------------------------------------------- */
+function dialog() {
+  const d = S.dialog;
+  if (!d) return "";
+  const wrap = (inner, wide) => `<div class="overlay" data-overlay><div class="dialog ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="dlg-title">${inner}</div></div>`;
+  const confirm = (title, desc, label, act, opts = {}) => wrap(`<h2 id="dlg-title">${title}</h2><div class="desc">${desc}</div><div class="dialog-foot"><button class="btn outline" data-close id="dlg-cancel">${opts.cancel || "Keep it"}</button><button class="btn ${opts.destructive ? "destructive" : ""}" data-act="${act}" ${opts.disabled ? "disabled" : ""}>${label}</button></div>`);
+  const [kind, id] = d.kind.split(":");
+  if (kind === "request") {
+    const t = tool(id); const r = d.range; const err = d.error; const ok = !checkRange(r);
+    const books = booked(id); const clash = ok && books.find((b) => overlaps(b, r));
+    return wrap(`<h2 id="dlg-title">Borrow ${esc(t.name)}</h2><p class="desc">${PEOPLE[t.owner]} will approve or decline. Dates are whole days, up to 30 days, starting within the next 180 days.</p>
+      <div class="fields"><div class="two"><div class="field"><label for="f-start">Pick up</label><input id="f-start" type="date" value="${r.startDate}" min="${TODAY}" ${err ? 'aria-invalid="true" aria-describedby="f-err"' : ""}></div>
+      <div class="field"><label for="f-end">Return by</label><input id="f-end" type="date" value="${r.endDate}" min="${r.startDate || TODAY}" ${err ? 'aria-invalid="true" aria-describedby="f-err"' : ""}></div></div></div>
+      <p class="muted tabular" style="font-size:14px;margin-top:8px" aria-live="polite">${ok ? `${len(r)} ${len(r) === 1 ? "day" : "days"}, return by the end of the last day` : ""}</p>
+      ${books.length ? `<div class="info"><strong style="font-weight:500">Already booked</strong><ul class="muted tabular" style="list-style:none;padding:0;margin:4px 0 0">${books.map((b) => `<li>${fmtRange(b)}</li>`).join("")}</ul></div>` : ""}
+      ${clash && !err ? `<p class="note warn">Those dates overlap a booking (${fmtRange(clash)}). You can still ask, but the lender can only approve dates that are free.</p>` : ""}
+      ${err ? `<p class="alert" id="f-err" role="alert">${err}</p>` : ""}
+      <div class="dialog-foot"><button class="btn outline" data-close>Cancel</button><button class="btn" data-act="send:${id}">Send request</button></div>`);
+  }
+  if (kind === "cancel") { const l = S.loans.find((x) => x.id === id); return confirm(`Cancel your request for ${esc(tool(l.tool).name)}?`, `<p>${PEOPLE[l.lender]} will be told you no longer need it for ${fmtRange(l)}. You can send a new request later.</p>`, "Cancel request", `cancel:${id}`, { destructive: true, cancel: "Keep request" }); }
+  if (kind === "decline") { const l = S.loans.find((x) => x.id === id); return confirm(`Decline ${PEOPLE[l.borrower]}'s request?`, `<p>They'll be told ${esc(tool(l.tool).name)} isn't available for ${fmtRange(l)}.</p>`, "Decline request", `decline:${id}`, { destructive: true, cancel: "Go back" }); }
+  if (kind === "return") { const l = S.loans.find((x) => x.id === id); return confirm(`Got ${esc(tool(l.tool).name)} back?`, `<p>This closes the loan with ${PEOPLE[l.borrower]}, and the tool is free to lend again.</p>`, "Yes, it's returned", `returned:${id}`, { cancel: "Not yet" }); }
+  if (kind === "remove") {
+    const t = tool(id); const lent = S.loans.find((l) => l.tool === id && l.status === "approved");
+    const pend = S.loans.filter((l) => l.tool === id && l.status === "pending").length;
+    const desc = lent ? `<p>This tool is booked by ${PEOPLE[lent.borrower]}. It can be removed after the loan is marked returned in <strong>Incoming</strong>.</p>`
+      : `<p>It disappears from Explore immediately.</p>${pend ? `<p>The ${pend === 1 ? "1 pending request" : pend + " pending requests"} will be declined and the borrowers notified.</p>` : ""}<p>Past loans stay in everyone's history.</p>`;
+    return confirm(`Remove ${esc(t.name)}?`, desc, "Remove listing", `remove:${id}`, { destructive: true, cancel: "Keep listing", disabled: !!lent });
+  }
+  if (kind === "listing") {
+    const f = d.form; const e = d.errors || {};
+    const inv = (k) => e[k] ? `aria-invalid="true" aria-describedby="err-${k}"` : "";
+    const msg = (k) => e[k] ? `<p class="err" id="err-${k}">${e[k]}</p>` : "";
+    return wrap(`<h2 id="dlg-title">${id === "new" ? "List a tool" : "Edit " + esc(tool(id).name)}</h2><p class="desc">${id === "new" ? "Neighbors see the name and category publicly; the rest only once they sign in." : "Changes show up for borrowers right away."}</p>
+      <div class="fields"><div class="field"><label for="l-name">Name</label><input id="l-name" maxlength="80" value="${esc(f.name)}" placeholder="e.g. Cordless drill with two batteries" ${inv("name")}>${msg("name")}</div>
+      <div class="two"><div class="field"><label for="l-cat">Category</label><select id="l-cat" ${inv("category")}><option value="">Choose…</option>${Object.entries(CATEGORIES).map(([k, l]) => `<option value="${k}" ${f.category === k ? "selected" : ""}>${l}</option>`).join("")}</select>${msg("category")}</div>
+      <div class="field"><label for="l-cond">Condition</label><select id="l-cond" ${inv("condition")}><option value="">Choose…</option>${Object.entries(CONDITIONS).map(([k, l]) => `<option value="${k}" ${f.condition === k ? "selected" : ""}>${l}</option>`).join("")}</select>${msg("condition")}</div></div>
+      <div class="field"><label for="l-desc" style="display:flex;justify-content:space-between">Description <span class="muted tabular" style="font-weight:400;font-size:12px" aria-hidden="true">${f.description.trim().length}/500</span></label><textarea id="l-desc" rows="4" maxlength="500" placeholder="What's included, any quirks, and anything a borrower should know." ${inv("description")}>${esc(f.description)}</textarea>${e.description ? msg("description") : `<p class="hint">10 to 500 characters. Skip contact details; requests go through LendLoop.</p>`}</div></div>
+      <div class="dialog-foot"><button class="btn outline" data-close>Cancel</button><button class="btn" data-act="save:${id}">${id === "new" ? "List tool" : "Save changes"}</button></div>`, true);
+  }
+  return "";
+}
+function validateListing(f) {
+  const e = {}; const name = f.name.trim(); const desc = f.description.trim();
+  if (name.length < 2) e.name = "Name must be at least 2 characters.";
+  else if (name.length > 80) e.name = "Name must be at most 80 characters.";
+  if (!f.category) e.category = "Choose a category.";
+  if (!f.condition) e.condition = "Choose a condition.";
+  if (desc.length < 10) e.description = "Description must be at least 10 characters.";
+  return e;
+}
+
+/* Events ------------------------------------------------------------------ */
+function openDialog(kind) {
+  const [k, id] = kind.split(":");
+  S.dialog = { kind, returnFocus: kind }; // the trigger carries data-dialog="<kind>"
+  if (k === "request") S.dialog.range = { startDate: TODAY, endDate: addDays(TODAY, 2) };
+  if (k === "listing") { const t = id === "new" ? null : tool(id); S.dialog.form = t ? { name: t.name, category: t.category, condition: t.condition, description: t.description } : { name: "", category: "", condition: "", description: "" }; }
+  render();
+  app.querySelector(".dialog input, .dialog select, .dialog [data-close]")?.focus();
+}
+function closeDialog() {
+  const back = S.dialog?.returnFocus; S.dialog = null; render();
+  if (back) app.querySelector(`[data-dialog="${back}"]`)?.focus();
+}
+function readDialogInputs() {
+  if (!S.dialog) return;
+  if (S.dialog.range) { const s = app.querySelector("#f-start"), e = app.querySelector("#f-end"); if (s) S.dialog.range = { startDate: s.value, endDate: e.value }; }
+  if (S.dialog.form) { const g = (id) => app.querySelector(id)?.value ?? ""; S.dialog.form = { name: g("#l-name"), category: g("#l-cat"), condition: g("#l-cond"), description: g("#l-desc") }; }
+}
+
+app.addEventListener("input", (ev) => {
+  if (!S.dialog) return;
+  readDialogInputs();
+  if (ev.target.id === "f-start" && S.dialog.range.endDate < S.dialog.range.startDate) S.dialog.range.endDate = S.dialog.range.startDate;
+  if (S.dialog.errors) delete S.dialog.errors[{ "l-name": "name", "l-cat": "category", "l-cond": "condition", "l-desc": "description" }[ev.target.id]];
+  S.dialog.error = null;
+  const pos = ev.target.selectionStart;
+  render();
+  const el = app.querySelector("#" + ev.target.id);
+  if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (_) {} }
+});
+app.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button, [data-overlay]");
+  if (!b) return;
+  if (b.matches("[data-overlay]") && ev.target === b) return closeDialog();
+  if (b.dataset.go) { S.screen = b.dataset.go; render(); return; }
+  if (b.dataset.filter !== undefined) { S.filter = b.dataset.filter || null; render(); return; }
+  if (b.dataset.expand) { S.expanded[b.dataset.expand] = !S.expanded[b.dataset.expand]; render(); return; }
+  if (b.dataset.tab) { S.adminTab = b.dataset.tab; render(); return; }
+  if (b.dataset.trust) { const u = S.users[b.dataset.trust]; u.trusted = !u.trusted; S.audit.unshift({ at: S.clock, who: PEOPLE[me()], action: "user.trusted_lender_changed", detail: `${PEOPLE[b.dataset.trust]}: ${u.trusted ? "trusted" : "not trusted"}` }); toast(u.trusted ? `${PEOPLE[b.dataset.trust]} is now a trusted lender` : `Removed ${PEOPLE[b.dataset.trust]}'s badge`); render(); return; }
+  if (b.dataset.dialog) return openDialog(b.dataset.dialog);
+  if (b.hasAttribute("data-close")) return closeDialog();
+  if (!b.dataset.act) return;
+  const [act, id] = b.dataset.act.split(":");
+  readDialogInputs();
+  if (act === "signin") { S.persona = "jordan"; S.screen = "explore"; toast("Signed in as Jordan", "In the real app this is Clerk's sign-in."); render(); return; }
+  if (act === "send") { const err = A.request(id, S.dialog.range); if (err) { S.dialog.error = err; render(); app.querySelector("#f-start")?.focus(); return; } S.dialog = null; render(); return; }
+  if (act === "save") {
+    const errors = validateListing(S.dialog.form);
+    if (Object.keys(errors).length) { S.dialog.errors = errors; render(); app.querySelector('[aria-invalid="true"]')?.focus(); return; }
+    const f = S.dialog.form;
+    if (id === "new") { S.tools.unshift({ id: "t" + ++S.seq, owner: me(), ...f, name: f.name.trim(), description: f.description.trim(), active: true }); toast(`${f.name.trim()} is listed`, "Neighbors can request it from Explore."); }
+    else { Object.assign(tool(id), f); toast("Listing updated"); }
+    S.dialog = null; render(); return;
+  }
+  if (act === "approve") { A.approve(id); render(); return; }
+  if (act === "replay") { const e = S.failedEvents.find((x) => x.id === id); S.failedEvents = S.failedEvents.filter((x) => x !== e); S.audit.unshift({ at: S.clock, who: PEOPLE[me()], action: "outbox.event_replayed", detail: e.type }); const ev = { ...e, attempts: 0, error: null }; S.pendingEvents.push(ev); attempt(ev); toast("Queued for delivery", "It moves to “Waiting to send” until delivered."); render(); return; }
+  if (act === "resolve") { S.incidents = S.incidents.filter((x) => x.id !== id); S.audit.unshift({ at: S.clock, who: PEOPLE[me()], action: "incident.resolved", detail: "—" }); toast("Marked resolved"); render(); return; }
+  if (A[act]) { if (act === "remove" && S.screen === "admin") S.audit.unshift({ at: S.clock, who: PEOPLE[me()], action: "tool.removed_by_admin", detail: tool(id).name }); A[act](id); S.dialog = null; render(); }
+});
+document.addEventListener("keydown", (ev) => {
+  if (!S.dialog) return;
+  if (ev.key === "Escape") return closeDialog();
+  if (ev.key !== "Tab") return;
+  // Keep Tab inside the open dialog, like the real (Radix) dialogs.
+  const items = [...app.querySelectorAll(".dialog button:not(:disabled), .dialog input, .dialog select, .dialog textarea")];
+  if (!items.length) return;
+  const first = items[0], last = items.at(-1);
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+  else if (!app.querySelector(".dialog").contains(document.activeElement)) { ev.preventDefault(); first.focus(); }
+});
+
+document.getElementById("persona").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b) return; S.persona = b.dataset.persona; if (S.persona !== "visitor" && S.screen === "admin" && S.users[S.persona].role !== "admin") S.screen = "explore"; S.dialog = null; render(); });
+document.querySelector(".device").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) { S.device = b.dataset.device; render(); } });
+document.getElementById("drill").addEventListener("click", () => { S.drill = !S.drill; toast(S.drill ? "Failure drill on" : "Failure drill off", S.drill ? "New notifications will fail, retry, then give up." : "Notifications deliver normally again."); render(); });
+document.getElementById("reset").addEventListener("click", () => { const keep = { device: S.device }; S = { ...seed(), ...keep }; render(); });
+document.getElementById("run-reminders").addEventListener("click", () => {
+  const overdue = S.loans.filter((l) => state(l) === "overdue");
+  let sent = 0;
+  for (const l of overdue) { if (S.remindedOn[l.id] === TODAY) continue; S.remindedOn[l.id] = TODAY; (S.activity[l.id] ||= []).unshift({ label: "Overdue reminder sent", at: S.clock }); sent++; }
+  toast(sent ? `Reminders run: ${sent} sent` : "Reminders run: nothing new", sent ? "One reminder per overdue loan per UTC day." : "Every overdue loan was already reminded today, so no duplicate went out.");
+  render();
+});
+setInterval(() => { S.clock++; }, 60000);
+
+/* Flows page shortcuts ------------------------------------------------- */
+function showTab(id) {
+  document.querySelectorAll(".doc-tab").forEach((t) => { const on = t.id === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; document.getElementById(t.getAttribute("aria-controls")).hidden = !on; });
+}
+document.querySelector(".doc-tabs").addEventListener("click", (ev) => { const t = ev.target.closest(".doc-tab"); if (t) showTab(t.id); });
+document.querySelector(".doc-tabs").addEventListener("keydown", (ev) => {
+  const tabs = [...document.querySelectorAll(".doc-tab")]; const i = tabs.indexOf(document.activeElement);
+  if (i < 0 || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+  const n = tabs[(i + (ev.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; showTab(n.id); n.focus();
+});
+const TRY = {
+  request: () => { S.persona = "jordan"; S.screen = "explore"; S.filter = null; render(); openDialog("request:t1"); },
+  approve: () => { S.persona = "riley"; S.screen = "incoming"; },
+  return: () => { S.persona = "riley"; S.screen = "incoming"; },
+  drill: () => { S.drill = true; S.persona = "jordan"; S.screen = "explore"; toast("Failure drill on", "Request a tool, then check Admin → Automation as Riley."); },
+  admin: () => { S.persona = "riley"; S.screen = "admin"; S.adminTab = "automation"; },
+  reminders: () => { S.persona = "riley"; S.screen = "incoming"; S.expanded.l1 = true; toast("Press “Run daily reminders” twice", "The second run sends nothing: one reminder per loan per UTC day."); },
+  empty: () => { S.persona = "jordan"; S.screen = "listings"; },
+  overdue: () => { S.persona = "riley"; S.screen = "incoming"; S.expanded.l1 = true; },
+  remove: () => { S.persona = "riley"; S.screen = "listings"; render(); openDialog("remove:t2"); },
+  form: () => { S.persona = "riley"; S.screen = "listings"; render(); openDialog("listing:new"); },
+};
+document.getElementById("page-flows").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-try]"); if (!b) return;
+  showTab("tab-proto"); TRY[b.dataset.try](); if (!S.dialog) render();
+  document.getElementById("page-proto").scrollIntoView({ behavior: "smooth" });
+});
+
+/* Design system page ---------------------------------------------------- */
+const SW = [
+  ["Background", "#fafaf9", "#1c1917", "16.7:1 body text"], ["Foreground", "#1c1917", "#ffffff", "17.5:1 on white"],
+  ["Muted text", "#57534e", "#ffffff", "7.6:1 · 7.0:1 on muted"], ["Primary", "#2d6a4f", "#ffffff", "6.4:1 white text"],
+  ["Accent", "#ecf5ef", "#1f4d38", "8.7:1 accent text"], ["Destructive", "#b42318", "#ffffff", "6.6:1 on white"],
+  ["Input border", "#918a83", "#ffffff", "3.4:1 vs white", true], ["Focus ring", "#3f8f6a", "#ffffff", "3.9:1 vs white", true],
+  ["Pending", "#fef6e7", "#8a4b0b", "6.3:1"], ["Approved", "#ecf5ef", "#1f5c40", "7.1:1"], ["Overdue", "#fdecec", "#a4161a", "6.8:1"],
+  ["Returned", "#eef2f7", "#3d4f63", "7.5:1"], ["Closed", "#f2f1ef", "#57534e", "6.8:1"],
+];
+// Non-text colors (borders, focus) need 3:1 against their surface (WCAG 1.4.11),
+// so they're shown as a border sample with dark text rather than as a fill.
+document.getElementById("swatches").innerHTML = SW.map(([n, bg, fg, c, ui]) => `<div class="swatch"><div class="chipcolor" style="${ui ? `background:#fff;color:#1c1917;box-shadow:inset 0 0 0 3px ${bg}` : `background:${bg};color:${fg}`}">${n}</div><div class="info2"><span class="mono">${ui ? bg + " on #ffffff" : bg + " / " + fg}</span><span><span class="pass">${ui ? "≥ 3:1" : "AA"}</span> ${c}${ui ? " · non-text" : ""}</span></div></div>`).join("");
+document.getElementById("gallery").innerHTML = [
+  ["Buttons", `<div class="wrap"><button class="btn">Send request</button><button class="btn outline">Request to borrow</button><button class="btn ghost">Remove</button><button class="btn destructive">Remove listing</button><button class="btn" disabled>Saving…</button></div>`],
+  ["Loan status (icon + word + color)", `<div class="wrap">${["pending", "approved", "overdue", "returned", "declined", "cancelled"].map(statusBadge).join("")}</div>`],
+  ["Filters & badges", `<div class="wrap"><button class="chip" aria-pressed="true">All</button><button class="chip" aria-pressed="false">${svg("gardening")}Gardening</button><span class="trusted">${svg("shield")}Trusted lender</span></div>`],
+  ["Field with error", `<div class="field"><label for="ds-name">Name</label><input id="ds-name" value="X" aria-invalid="true" aria-describedby="ds-err"><p class="err" id="ds-err">Name must be at least 2 characters.</p></div>`],
+  ["Empty state", empty("You haven't listed anything yet", "A ladder, a pressure washer, a stand mixer: anything you'd lend a neighbor.", `<button class="btn">List a tool</button>`)],
+  ["Loading", `<div aria-hidden="true" style="display:grid;gap:10px"><div class="skeleton" style="height:16px;width:40%"></div><div class="skeleton" style="height:12px;width:70%"></div><div class="skeleton" style="height:12px;width:55%"></div></div><p class="muted" style="font-size:12px;margin-top:12px">Announced as “Loading …” to screen readers.</p>`],
+  ["Load error", empty("This page couldn't load", "Something went wrong. Please try again.", `<button class="btn">Try again</button>`)],
+  ["Automation health", `<div style="display:grid;gap:8px"><p class="banner good">Everything delivered.</p><p class="banner warn">Some workflow runs failed along the way.</p><p class="banner bad">1 notification could not be delivered.</p></div>`],
+  ["Activity timeline", `<ol class="timeline"><li>${svg("bell")}<span>Approval notification sent to the borrower</span><time>2 min ago</time></li><li class="failed">${svg("declined")}<span>Decline notification failed to deliver</span><time>yesterday</time></li></ol>`],
+].map(([t, h]) => `<div class="tile"><h3>${t}</h3>${h}</div>`).join("");
+
+render();
+</script>
+</body>
+</html>
