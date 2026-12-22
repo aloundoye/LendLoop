@@ -43,6 +43,28 @@ describe("canonical string", () => {
   });
 });
 
+describe("documented test vector", () => {
+  // docs/integration-protocol.md, "Worked example". If this fails, the code
+  // and the published protocol disagree: fix one of them, never just the test.
+  it("produces the signature published in the protocol docs", async () => {
+    const body = '{"runId":"3f1e2d4c-5b6a-4789-8abc-def012345678","runDate":null,"cursor":null,"batchSize":50}';
+    expect(await sha256Hex(body)).toBe("91c6c581684ce8015449760839e7725ee7368ac5ae9cae5850144069607a9c73");
+    const headers = await signRequest({
+      secret: "docs-example-secret-not-for-real-use-0123",
+      method: "POST",
+      path: "/integrations/n8n/overdue-reminders/claim",
+      body,
+      timestampSeconds: 1_798_000_000,
+      requestId: "b6d0f3a2-9c41-4e7b-8f15-2a6c9e0d4b71",
+    });
+    expect(headers).toEqual({
+      "x-lendloop-timestamp": "1798000000",
+      "x-lendloop-request-id": "b6d0f3a2-9c41-4e7b-8f15-2a6c9e0d4b71",
+      "x-lendloop-signature": "v1=fd07350f46593063b38cb81ac7e49fece0291978d164d6efcb15b0f9dc2dab0c",
+    });
+  });
+});
+
 describe("verifyRequest", () => {
   it("accepts a valid signature", async () => {
     expect(await verify()).toMatchObject({ ok: true, requestId, timestampSeconds: ts });
