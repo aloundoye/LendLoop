@@ -24,7 +24,7 @@ jobs:
       NEXT_PUBLIC_CONVEX_URL: https://placeholder-ci.convex.cloud
       CLERK_SECRET_KEY: sk_test_ci_placeholder_not_a_real_key
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
 
@@ -67,7 +67,7 @@ jobs:
       E2E_LENDER_EMAIL: ${{ vars.E2E_LENDER_EMAIL }}
       E2E_BORROWER_EMAIL: ${{ vars.E2E_BORROWER_EMAIL }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
